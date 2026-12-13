@@ -1,3 +1,4 @@
+import { fillInterior } from '../core/padfill.js';
 // Worker: generování chunků a greedy meshing mimo hlavní vlákno.
 import { genChunk } from '../world/gen.js';
 import { meshChunk } from '../core/mesher.js';
@@ -16,6 +17,7 @@ self.onmessage = (e) => {
   }
   if (m.t === 'mesh') {
     const t0 = performance.now();
+    if (m.inner) fillInterior(m.P, m.D, m.uni);
     const r = meshChunk(m.P, MAT, RGB);
     const ms = performance.now() - t0;
     const tr = [m.P.buffer];

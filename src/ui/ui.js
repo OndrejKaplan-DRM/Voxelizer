@@ -212,6 +212,6 @@ export class UI {
     row('Automatická kvalita (drží 50+ fps)', ac);
     const df = h('input', { type: 'checkbox', checked: S.dof }); df.onchange = () => { S.dof = df.checked; this.app.applySettings(); this.app.saveSettings(); };
     row('Kamerové rozmazání (blízko < 20 cm, dálka > 100 m)', df);
-    box.append(h('div', { className: 'info' }, 'Na T460 doporučuji detail 1,5 a rozlišení 75–85 %. Detail = jak daleko drží nejjemnější voxely (každá další úroveň je 2× hrubší a 2× dál).'));
+    box.append(h('div', { className: 'info' }, 'Detail = jak daleko drží nejjemnější 1cm voxely; každá další úroveň je 2× hrubší a 2× dál. T460: 1,5 a rozlišení 75–85 %. Ultra (1 cm do 2 m, 2 cm do 4 m, 4 cm do 8 m …) = 3,25 – asi 4× víc geometrie, pro silnější grafiku.'));
   }
 }

@@ -112,7 +112,7 @@ class App {
 const app = new App();
 // testovací a ladicí API
 window.__vox = {
-  app, VERSION, pal, B, LIB,
+  app, VERSION, pal, B, LIB, IN,
   step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { app.step(dt); endFrame(); } },
   renderOnce: () => app.renderOnce(),
   snap: () => { app.renderOnce(); return app.renderer.domElement.toDataURL('image/png'); },

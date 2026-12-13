@@ -58,11 +58,7 @@ export class LodWorld {
   // hodnota z úrovně L (souřadnice úrovně L) nebo hrubší; -1 = nic
   sampleFrom(L, x, y, z) {
     for (; L < LEVELS; L++) {
-      const W = this.levels[L], cy = Math.floor(y / CS);
-      if (cy < W.cyMin) return W.below;
-      if (cy > W.cyMax) return 0;
-      const c = W.chunks.get(ckey(Math.floor(x / CS), cy, Math.floor(z / CS)));
-      if (c && c.state === 2) return c.data ? c.data[(x - c.cx * CS) + (y - cy * CS) * CS + (z - c.cz * CS) * CS2] : c.uni;
+      const v = this.cell(L, x, y, z); if (v >= 0) return v;
       x >>= 1; y >>= 1; z >>= 1;
     }
     return -1;

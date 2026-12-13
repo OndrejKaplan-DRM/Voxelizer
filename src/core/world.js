@@ -75,40 +75,52 @@ export class VoxelWorld {
   dirty(c) { if (this.onDirty) this.onDirty(c); }
 
   // vycpaný objem 34³ pro mesher (okraj ze sousedů); out = Uint16Array(PN3)
-  padded(c, out) {
+  // vycpaný blok 34³ pro meshování: vnitřek + jedna vrstva od 26 sousedů (každý soused se hledá jednou, kopíruje se přímo z pole)
+  // interior = false: vnitřek se nevyplní (doplní ho worker z kopie dat → méně práce na hlavním vlákně)
+  padded(c, out, interior = true) {
     out = out || new Uint16Array(PN3);
     const d = c.data;
-    if (d) {
+    if (!interior) { /* jen okraj */ } else if (d) {
       for (let z = 0; z < CS; z++) for (let y = 0; y < CS; y++) {
         const s = y * CS + z * CS2, t = 1 + (y + 1) * PN + (z + 1) * PN2;
         out.set(d.subarray(s, s + CS), t);
       }
     } else out.fill(c.uni);
+    const own = (x, y, z) => (d ? d[x + y * CS + z * CS2] : c.uni);
     const ox = c.cx * CS, oy = c.cy * CS, oz = c.cz * CS;
-    const g = (x, y, z) => {
-      const X = ox + x, Y = oy + y, Z = oz + z, cy = Math.floor(Y / CS);
-      if (cy < this.cyMin) return this.below;
-      if (cy > this.cyMax) return 0;
-      const ncx = Math.floor(X / CS), ncz = Math.floor(Z / CS);
-      const n = this.chunks.get(ckey(ncx, cy, ncz));
-      if (n && n.state === 2) return n.data ? n.data[(X - ncx * CS) + (Y - cy * CS) * CS + (Z - ncz * CS) * CS2] : n.uni;
-      // nenačtený soused: vodorovně vzduch (sukně), svisle hrubší úroveň (fallback), jinak kopie vlastního okraje
-      const side = ncx !== c.cx || ncz !== c.cz;
-      if (side && this.sideAir) {
-        // voda na okraji: bez svislé stěny (jinak je přes průhlednou hladinu vidět „sukně“)
-        const lx = Math.min(CS - 1, Math.max(0, x)), ly = Math.min(CS - 1, Math.max(0, y)), lz = Math.min(CS - 1, Math.max(0, z));
-        const own = d ? d[lx + ly * CS + lz * CS2] : c.uni;
-        return own && this.isWater && this.isWater(own) ? own : 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy && !dz) continue;
+      // rozsah v souřadnicích chunku (−1 nebo 0..31 nebo 32)
+      const x0 = dx < 0 ? -1 : dx > 0 ? CS : 0, x1 = dx < 0 ? -1 : dx > 0 ? CS : CS - 1;
+      const y0 = dy < 0 ? -1 : dy > 0 ? CS : 0, y1 = dy < 0 ? -1 : dy > 0 ? CS : CS - 1;
+      const z0 = dz < 0 ? -1 : dz > 0 ? CS : 0, z1 = dz < 0 ? -1 : dz > 0 ? CS : CS - 1;
+      const ncy = c.cy + dy;
+      let mode, n = null, fill = 0;
+      if (ncy < this.cyMin) { mode = 0; fill = this.below; }
+      else if (ncy > this.cyMax) { mode = 0; fill = 0; }
+      else {
+        n = this.chunks.get(ckey(c.cx + dx, ncy, c.cz + dz));
+        if (n && n.state === 2) { mode = n.data ? 1 : 0; fill = n.uni; }
+        else if ((dx || dz) && this.sideAir) mode = 2;           // sukně; voda na okraji bez stěny
+        else if (this.fallback) mode = 3;                         // svisle: hrubší úroveň
+        else mode = 4;                                            // kopie vlastního okraje
       }
-      if (this.fallback) { const f = this.fallback(X, Y, Z); if (f >= 0) return f; }
-      const lx = Math.min(CS - 1, Math.max(0, x)), ly = Math.min(CS - 1, Math.max(0, y)), lz = Math.min(CS - 1, Math.max(0, z));
-      return d ? d[lx + ly * CS + lz * CS2] : c.uni;
-    };
-    for (let z = -1; z <= CS; z++) for (let y = -1; y <= CS; y++) {
-      const inYZ = z >= 0 && z < CS && y >= 0 && y < CS;
-      const row = (y + 1) * PN + (z + 1) * PN2;
-      if (inYZ) { out[row] = g(-1, y, z); out[row + PN - 1] = g(CS, y, z); }
-      else for (let x = -1; x <= CS; x++) out[row + x + 1] = g(x, y, z);
+      const nd = mode === 1 ? n.data : null;
+      for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) {
+        const row = (y + 1) * PN + (z + 1) * PN2 + 1;
+        for (let x = x0; x <= x1; x++) {
+          let v;
+          if (mode === 0) v = fill;
+          else if (mode === 1) v = nd[(x - dx * CS) + (y - dy * CS) * CS + (z - dz * CS) * CS2];
+          else {
+            const lx = x < 0 ? 0 : x >= CS ? CS - 1 : x, ly = y < 0 ? 0 : y >= CS ? CS - 1 : y, lz = z < 0 ? 0 : z >= CS ? CS - 1 : z;
+            if (mode === 2) { const o = own(lx, ly, lz); v = o && this.isWater && this.isWater(o) ? o : 0; }
+            else if (mode === 3) { const f = this.fallback(ox + x, oy + y, oz + z); v = f >= 0 ? f : own(lx, ly, lz); }
+            else v = own(lx, ly, lz);
+          }
+          out[row + x] = v;
+        }
+      }
     }
     return out;
   }

@@ -8,11 +8,12 @@ import { buildGeometry } from '../render/voxmat.js';
 const TOP = LEVELS - 1;
 const GSL = (L) => (L <= 2 ? 4 : 2);   // skupina 4³ (jemné úrovně) / 2³ (hrubé, lepší ořez) chunků = 1 volání kreslení
 const NB = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-const _fr = new THREE.Frustum(), _m = new THREE.Matrix4(), _b = new THREE.Box3();
+const _fr = new THREE.Frustum(), _m = new THREE.Matrix4(), _b = new THREE.Box3(), _v = new THREE.Vector3(), _p = new THREE.Vector3();
 
 export class LodStreamer {
   constructor({ lod, pool, scene, matO, matT, worldType, seed, q = 2, range = 1100 }) {
     Object.assign(this, { lod, pool, scene, matO, matT, worldType, seed, q, range });
+    this.ahead = 0.5; this.remeshNb = false;
     this.group = new THREE.Group(); this.group.name = 'lod'; scene.add(this.group);
     this.groups = new Map(); this.visTick = 1; this.needed = new Set(); this.visible = new Set(); this.meshQ = new Set(); this.uploads = []; this.padBufs = [];
     this.lastSel = -1e9; this.selPos = new THREE.Vector3(1e9, 0, 0); this.dirtySel = true;
@@ -32,16 +33,17 @@ export class LodStreamer {
   prio(c, p, inView) {
     const d = this.dist(c, p);
     if (c.L <= 1 && d < 4) return -20 + d;
-    return d / this.size(c.L) - c.L * 0.35 - (inView(c) ? 1 : 0);
+    // jemné úrovně mají přednost: hrubý rodič už je vidět jako záloha, takže díra nevznikne
+    return d / this.size(c.L) + c.L * 0.15 - (inView(c) ? 1 : 0);
   }
-  select(p) {
+  select(p, cur = p) {
     const needed = new Set(), q = this.q;
     const visit = (L, cx, cy, cz) => {
       const W = this.W(L); if (cy < W.cyMin || cy > W.cyMax) return null;
       const c = W.ensure(cx, cy, cz); needed.add(c);
       if (c.state === 2 && c.meshVer !== c.ver && !c.meshing && (c.data || c.uni)) this.meshQ.add(c);
       else if (c.state === 2 && !c.data && !c.uni) c.meshVer = c.ver;
-      const d = this.dist(c, p), s = this.size(L);
+      const d = Math.min(this.dist(c, p), this.dist(c, cur)), s = this.size(L);
       let split = L > 0 && d < q * s * (c.split ? 1.12 : 1);
       if (split && c.state === 2 && !c.data && !c.edited) {
         if (c.uni === 0) split = false;                 // vzduch se nedělí
@@ -167,14 +169,23 @@ export class LodStreamer {
     this.apply(c, r); this.urgent = true;
   }
   update(camera, budget = 4) {
+    const T = this.prof || (this.prof = { sel: 0, gen: 0, mesh: 0, up: 0, vis: 0, st: 0 }); let _t = performance.now(); const tick = (k) => { const n = performance.now(); T[k] += n - _t; _t = n; };
     const p = camera.position, pool = this.pool, now = performance.now();
-    if (this.dirtySel || now - this.lastSel > 250 || p.distanceToSquared(this.selPos) > 0.09) {
-      this.select(p); this.selPos.copy(p); this.lastSel = now; this.dirtySel = false;
+    // předvídání: rychlost kamery (vyhlazená) → výběr detailu kolem bodu, kde bude za ~0,5 s (jemné úrovně se počítají s předstihem)
+    const dtm = Math.max(1e-3, (now - (this.lastT || now)) / 1000); this.lastT = now;
+    if (!this.lastP) this.lastP = p.clone();
+    this.vel = this.vel || new THREE.Vector3();
+    const iv = _v.copy(p).sub(this.lastP).divideScalar(dtm); if (iv.lengthSq() > 2500) iv.set(0, 0, 0);
+    this.vel.lerp(iv, Math.min(1, dtm * 6)); this.lastP.copy(p);
+    const look = this.vel.length() > 0.5 ? _p.copy(p).addScaledVector(this.vel, this.ahead) : _p.copy(p);
+    if (this.dirtySel || now - this.lastSel > 150 || look.distanceToSquared(this.selPos) > 0.04) {
+      this.select(look, p); this.selPos.copy(look); this.lastSel = now; this.dirtySel = false;
     }
+    tick('sel');
     _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_m);
     const inView = (c) => { const s = this.size(c.L); _b.min.set(c.cx * s, c.cy * s, c.cz * s); _b.max.set(_b.min.x + s, _b.min.y + s, _b.min.z + s); return _fr.intersectsBox(_b); };
     // 1) generování
-    const maxGen = pool.size * 3, maxMesh = pool.size * 5;
+    const maxGen = pool.size * 8, maxMesh = pool.size * 8;   // fronta v každém workeru (výsledky chodí jednou za snímek)
     this.gi = this.gi || 0; this.mi = this.mi || 0;
     if (this.gi < maxGen) {
       const cand = [];
@@ -192,11 +203,13 @@ export class LodStreamer {
           if (!c.data && c.uni === 0) c.meshVer = c.ver;        // vzduch: bez meshe
           else this.meshQ.add(c);
           // svislí sousedé a v L0 i vodorovní: přemeshovat (lepší okraje)
-          for (const [a, b, e] of NB) { if (c.L > 0 && b === 0) continue; const n = W.chunk(c.cx + a, c.cy + b, c.cz + e); if (n && n.state === 2 && (n.data || n.uni)) this.meshQ.add(n); }
+          // sousedé se nepřemeshovávají: vodorovně je sukně (skrytá stěna zakryje škvíru), svisle záloha z hrubší úrovně
+          if (this.remeshNb) for (const [a, b, e] of NB) { const n = W.chunk(c.cx + a, c.cy + b, c.cz + e); if (n && n.state === 2 && (n.data || n.uni)) this.meshQ.add(n); }
           this.dirtySel = true;
         });
       }
     }
+    tick('gen');
     // 2) meshing
     if (this.meshQ.size && this.mi < maxMesh) {
       const ready = [];
@@ -209,9 +222,9 @@ export class LodStreamer {
       for (const [, c] of ready) {
         if (this.mi >= maxMesh) break;
         this.meshQ.delete(c); c.meshing = true; this.mi++;
-        const P = this.W(c.L).padded(c, this.padBufs.pop() || new Uint16Array(PN3));
-        const ver = c.ver;
-        pool.run({ t: 'mesh', key: c.key, ver, P }, [P.buffer], (d) => {
+        const P = this.W(c.L).padded(c, this.padBufs.pop() || new Uint16Array(PN3), false);
+        const ver = c.ver, D = c.data ? c.data.slice() : null;
+        pool.run({ t: 'mesh', key: c.key, ver, P, inner: true, D, uni: c.uni }, D ? [P.buffer, D.buffer] : [P.buffer], (d) => {
           c.meshing = false; this.mi--;
           if (d.P && d.P.byteLength && this.padBufs.length < 16) this.padBufs.push(d.P);
           if (!this.needed.has(c)) return;
@@ -221,6 +234,7 @@ export class LodStreamer {
       }
     }
     pool.pump(6);
+    tick('mesh');
     // 3) nahrání na GPU
     // rozpočet v ms (geometrie se staví na hlavním vlákně), alespoň 2 nahrání za snímek
     let n = 0, changed = false; const tEnd = performance.now() + budget;
@@ -229,7 +243,9 @@ export class LodStreamer {
       if (c.ver !== ver || !this.needed.has(c)) continue;
       this.apply(c, r); c.meshVer = ver; n++; changed = true;
     }
+    tick('up');
     if (changed || this.dirtyVis || now - (this.lastVis || 0) > 100) { this.computeVisible(); this.lastVis = now; this.dirtyVis = false; }
+    tick('vis');
     // statistiky
     let qd = 0, dr = 0; const perL = new Array(LEVELS).fill(0);
     for (const c of this.visible) { qd += c.quads; perL[c.L]++; }
@@ -238,6 +254,7 @@ export class LodStreamer {
     this.stats.quads = qd; this.stats.drawn = dr; this.stats.perL = perL; this.stats.visible = this.visible.size;
     this.stats.genQ = pool.inflight(); this.stats.meshQ = this.meshQ.size;
     this.stats.pending = 0; for (const c of this.needed) if (!this.ready(c)) this.stats.pending++;
+    tick("st");
   }
   // je okolí (L0 a L1 v dosahu) hotové?
   // je okolí (L0 a L1 do 3 m) hotové a stojí aspoň hrubá kulisa (všechny kořeny)?
