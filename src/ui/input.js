@@ -1,5 +1,6 @@
 // Vstup: klávesy podle e.code (nezávislé na české klávesnici), myš, kolečko, hrany stisků za snímek.
-export const IN = { down: new Set(), pressed: new Set(), mouse: [false, false, false], clicked: [false, false, false], wheel: 0, dx: 0, dy: 0, locked: false };
+export const IN = { down: new Set(), pressed: new Set(), mouse: [false, false, false], clicked: [false, false, false], wheel: 0, dx: 0, dy: 0, locked: false,
+  va: new Set(), vaHit: new Set(), rel2: 0 };   // virtuální akce z dotykových tlačítek
 export function initInput(canvas) {
   addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
@@ -16,6 +17,6 @@ export function initInput(canvas) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('pointerlockchange', () => { IN.locked = document.pointerLockElement === canvas; });
 }
-export function endFrame() { IN.pressed.clear(); IN.clicked = [false, false, false]; IN.wheel = 0; IN.dx = 0; IN.dy = 0; }
+export function endFrame() { IN.vaHit.clear(); if (IN.rel2 > 0 && --IN.rel2 === 0) IN.mouse[2] = false; IN.pressed.clear(); IN.clicked = [false, false, false]; IN.wheel = 0; IN.dx = 0; IN.dy = 0; }
 export const key = (c) => IN.down.has(c);
 export const hit = (c) => IN.pressed.has(c);

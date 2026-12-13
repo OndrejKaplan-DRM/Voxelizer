@@ -30,8 +30,8 @@ export const ACTIONS = [
 const DEF = Object.fromEntries(ACTIONS.map(([id, , , k]) => [id, k]));
 export const KM = { map: { ...DEF } };
 export function setKeys(over) { KM.map = { ...DEF }; for (const id in over || {}) if (DEF[id] && Array.isArray(over[id])) KM.map[id] = over[id].slice(0, 3); }
-export const act = (id) => { const k = KM.map[id]; if (!k) return false; for (const c of k) if (IN.down.has(c)) return true; return false; };
-export const actHit = (id) => { const k = KM.map[id]; if (!k) return false; for (const c of k) if (IN.pressed.has(c)) return true; return false; };
+export const act = (id) => { if (IN.va.has(id)) return true; const k = KM.map[id]; if (!k) return false; for (const c of k) if (IN.down.has(c)) return true; return false; };
+export const actHit = (id) => { if (IN.vaHit.has(id)) return true; const k = KM.map[id]; if (!k) return false; for (const c of k) if (IN.pressed.has(c)) return true; return false; };
 export const keysOf = (id) => KM.map[id] || [];
 export const defaultsOf = (id) => DEF[id] || [];
 // čitelný název klávesy

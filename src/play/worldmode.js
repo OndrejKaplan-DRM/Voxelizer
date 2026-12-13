@@ -210,7 +210,7 @@ export class WorldMode {
       this.stream.update(this.camera, 12);
       if (this.stream.readyNear()) {
         if (!this.loadedPlayer) pl.spawnAt(pl.p.x, pl.p.z);
-        this.spawned = true; this.app.toast('Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
+        this.spawned = true; this.app.toast(document.body.dataset.touch === '1' ? 'Vítej ve světě. Joystick = chůze, tažení = rozhlížení, klepnutí = stavět, podržení = kopat.' : 'Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
       }
       this.sky.update(dt, this.camera);
       SHARED.time.value = this.t;

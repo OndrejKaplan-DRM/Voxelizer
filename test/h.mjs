@@ -16,7 +16,7 @@ export async function serve(dir = 'dist', port = 8731) {
 }
 export async function open(opts = {}) {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: opts.vp || { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: opts.vp || { width: 1280, height: 720 }, ...(opts.ctx || {}) });
   const errs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));

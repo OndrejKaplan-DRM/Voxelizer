@@ -6,13 +6,14 @@ import { Editor } from './editor/editor.js';
 import { WorldMode } from './play/worldmode.js';
 import { UI } from './ui/ui.js';
 import { initInput, endFrame, IN, hit } from './ui/input.js';
+import { initTouch, TOUCH, setTouch } from './ui/touch.js';
 import { initAudio, setVolume, sfx, bankStats } from './audio/audio.js';
 import { VERSION } from './core/const.js';
 import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const DEF = { keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true };
+const DEF = { keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
 class App {
   constructor() {
     this.settings = { ...DEF };
@@ -29,11 +30,12 @@ class App {
     this.world = null;
     this.ui = new UI(this);
     this.mode = null;
+    initTouch(this);
     this.setMode('editor');
     this.editor.generate('strom', { druh: 'dub', seme: 3, variabilita: 35 }, true);
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
-    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked) this.lock(); });
+    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked && !TOUCH.on) this.lock(); });
     addEventListener('keydown', () => initAudio(), { once: true });
     addEventListener('pointerdown', () => initAudio(), { once: true });
     this.fpsA = 60; this.lowT = 0; this.highT = 0; this.last = performance.now();
@@ -83,6 +85,8 @@ class App {
       const inv = document.getElementById('inv');
       if (inv.classList.contains('show')) { this.ui.hide(inv); this.lock(); } else { this.ui.inventory(); this.ui.show(inv); if (document.pointerLockElement) document.exitPointerLock(); }
     }
+    // dotyk: bez zámku myši; „hraje se“, dokud není otevřený panel
+    if (TOUCH.on) IN.locked = this.mode === 'world' && !document.querySelector('.panel.show');
     if (actHit('switch')) this.setMode(this.mode === 'editor' ? 'world' : 'editor');
     if (this.mode === 'world' && this.world) {
       if (this.pendingModel) { this.world.slots[8] = { k: 'model', id: this.pendingModel }; this.pendingModel = null; this.ui.hotbar(); }

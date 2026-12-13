@@ -52,9 +52,30 @@ export class Editor {
     this.dragging = false; this.lastCell = null; this.boxA = null;
     this.name = 'model';
     const el = app.renderer.domElement;
-    this.onDown = (e) => { if (!this.active || e.button !== 0) return; this.dragging = true; this.lastCell = null; this.beginOp(); this.apply(e, true); };
-    this.onMove = (e) => { if (!this.active) return; const r = el.getBoundingClientRect(); this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); if (this.dragging) this.apply(e, false); };
-    this.onUp = (e) => { if (e.button !== 0 || !this.dragging) return; this.dragging = false; this.commitOp(); };
+    // dotyk: druhý prst zruší rozdělaný tah; dvojité klepnutí = zaměřit; podržení = opačná akce nástroje
+    this.controls.onMulti = () => { clearTimeout(this.lpT); if (this.dragging) { this.dragging = false; const made = this.op && this.op.size; this.commitOp(); if (made) this.undo(false); } };
+    this.touchDown = (e) => {
+      const C = this.controls, now = performance.now(), r = el.getBoundingClientRect();
+      this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      const lt = this.lastTap; this.lastTap = { t: now, x: e.clientX, y: e.clientY, u: this.undoS.length };
+      if (lt && now - lt.t < 320 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 30) {   // dvojité klepnutí
+        while (this.undoS.length > lt.u) this.undo(false);
+        this.lastOpT = 0; this.lastTap = null; this.focusAt(); return true;
+      }
+      clearTimeout(this.lpT);
+      const x0 = e.clientX, y0 = e.clientY; this.lpXY = [x0, y0, 0];
+      this.lpT = setTimeout(() => {
+        if (this.lpXY[2] > 10 || C.touches.size !== 1) return;
+        if (this.dragging) { this.dragging = false; const made = this.op && this.op.size; this.commitOp(); if (made) this.undo(false); }
+        this.secondary(e); navigator.vibrate?.(15);
+      }, 480);
+      if (C.hand || C.touches.size > 1) return true;
+      if (this.touchOpp) { this.secondary(e); return true; }
+      return false;
+    };
+    this.onDown = (e) => { if (!this.active || e.button !== 0) return; if (e.pointerType === 'touch' && this.touchDown(e)) return; this.dragging = true; this.lastCell = null; this.beginOp(); this.apply(e, true); };
+    this.onMove = (e) => { if (!this.active) return; if (this.lpXY && e.pointerType === 'touch') this.lpXY[2] = Math.max(this.lpXY[2], Math.hypot(e.clientX - this.lpXY[0], e.clientY - this.lpXY[1])); const r = el.getBoundingClientRect(); this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); if (this.dragging) this.apply(e, false); };
+    this.onUp = (e) => { if (e.pointerType === 'touch') clearTimeout(this.lpT); if (e.button !== 0 || !this.dragging) return; this.dragging = false; this.commitOp(); };
     this.onDbl = (e) => { if (!this.active || e.button !== 0) return; this.focusAt(); };
     el.addEventListener('dblclick', this.onDbl);
     el.addEventListener('pointerdown', this.onDown); el.addEventListener('pointermove', this.onMove); addEventListener('pointerup', this.onUp);

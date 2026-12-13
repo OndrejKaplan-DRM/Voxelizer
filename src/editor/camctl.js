@@ -11,10 +11,38 @@ export class CamCtl {
     this.target = new THREE.Vector3(); this.dist = 10; this.rot = new THREE.Quaternion();
     this.enabled = false; this.drag = null; this.onRightClick = null;
     this.vel = { yaw: 0, pitch: 0 };   // setrvačnost po puštění myši
+    // dotyk: 1 prst kreslí (v režimu ruky otáčí), 2 prsty otáčí + roztažením přibližují + kroucením naklánějí, 3 prsty posouvají
+    this.touches = new Map(); this.hand = false; this.onMulti = null;
+    const tdown = (e) => {
+      if (e.pointerType !== 'touch' || !this.enabled) return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size === 2 && this.onMulti) this.onMulti();
+    };
+    const tmove = (e) => {
+      const T = this.touches, p = T.get(e.pointerId); if (!p || !this.enabled) return;
+      const pts = [...T.values()], n = pts.length;
+      if (n === 1 && !this.hand) { p.x = e.clientX; p.y = e.clientY; return; }
+      const mid = (a) => a.reduce((s, q) => [s[0] + q.x / a.length, s[1] + q.y / a.length], [0, 0]);
+      const m0 = mid(pts), q0 = n >= 2 ? [pts[0].x - pts[1].x, pts[0].y - pts[1].y] : null;
+      p.x = e.clientX; p.y = e.clientY;
+      const m1 = mid(pts), q1 = n >= 2 ? [pts[0].x - pts[1].x, pts[0].y - pts[1].y] : null;
+      const dx = m1[0] - m0[0], dy = m1[1] - m0[1], k = 0.006;
+      if (n >= 3) { this.pan(dx, dy); return; }
+      this.turn(-dx * k, -dy * k);
+      if (n === 2) {
+        const d0 = Math.hypot(q0[0], q0[1]), d1 = Math.hypot(q1[0], q1[1]);
+        if (d0 > 10 && d1 > 10) this.zoomAt(d0 / d1, { clientX: m1[0], clientY: m1[1] });
+        let da = Math.atan2(q1[1], q1[0]) - Math.atan2(q0[1], q0[0]); if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+        if (Math.abs(da) < 0.3) this.turn(0, 0, -da);
+      }
+    };
+    const tup = (e) => { this.touches.delete(e.pointerId); };
+    el.addEventListener('pointerdown', tdown); el.addEventListener('pointermove', tmove);
+    addEventListener('pointerup', tup); addEventListener('pointercancel', tup);
     el.addEventListener('pointerdown', (e) => {
       if (!this.enabled || (e.button !== 1 && e.button !== 2)) return;
       this.drag = { b: e.button, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0, t: performance.now() };
-      el.setPointerCapture(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
     });
     el.addEventListener('pointermove', (e) => {
       const d = this.drag; if (!d) return;

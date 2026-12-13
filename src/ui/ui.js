@@ -1,4 +1,6 @@
 import { ACTIONS, keysOf, keyName, setKeys } from './keymap.js';
+import { TOUCH, setTouch } from './touch.js';
+import { IN } from './input.js';
 // HTML rozhraní: horní lišta, panel Dílny, hotbar a inventář Světa, nastavení, nápověda, oznámení.
 import { pal, B, cssOf, colorIndex, hexOf, N_BUILTIN } from '../core/palette.js';
 import { M_SOLID, M_GLASS, M_EMIT, M_WATER, M_LEAVES, VERSION } from '../core/const.js';
@@ -213,6 +215,10 @@ export class UI {
     row('Automatická kvalita (drží 50+ fps)', ac);
     const df = h('input', { type: 'checkbox', checked: S.dof }); df.onchange = () => { S.dof = df.checked; this.app.applySettings(); this.app.saveSettings(); };
     row('Kamerové rozmazání (blízko < 20 cm, dálka > 100 m)', df);
+    const tc = h('select', {}); for (const [v, t] of [['auto', 'samo při dotyku'], ['on', 'zapnuto'], ['off', 'vypnuto']]) tc.append(h('option', { value: v, textContent: t, selected: (S.touch || 'auto') === v }));
+    tc.onchange = () => { S.touch = tc.value; TOUCH.force = tc.value; setTouch(tc.value === 'on' || (tc.value === 'auto' && TOUCH.on)); if (tc.value === 'off') IN.locked = false; this.app.saveSettings(); };
+    row('Dotykové ovládání (mobil, tablet)', tc);
+    row('Citlivost dotyku', rng('tsens', 0.3, 3, 0.1, (v) => v.toFixed(1)));
     // ovládání: klik na klávesu → stiskni novou (Esc zruší, Backspace vrátí výchozí)
     box.append(h('h3', { textContent: 'Ovládání (klikni na klávesu a stiskni novou · Esc zruší · ⌫ výchozí)' }));
     for (const [grp, nm] of [['svet', 'Svět'], ['dilna', 'Dílna'], ['oba', 'Obojí']]) {

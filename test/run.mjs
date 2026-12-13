@@ -1,7 +1,7 @@
 // Spustí všechny testy postupně (swiftshader nesnese paralelní běhy).
 import { execSync } from 'child_process';
 let fail = 0;
-for (const t of ['t1_smoke.mjs', 't2_fyzika.mjs', 't3_dilna.mjs', 't4_detail.mjs', 't5_tnt.mjs']) {
+for (const t of ['t1_smoke.mjs', 't2_fyzika.mjs', 't3_dilna.mjs', 't4_detail.mjs', 't5_tnt.mjs', 't6_dotyk.mjs']) {
   try { const o = execSync(`node test/${t}`, { encoding: 'utf8', timeout: 600000 }); console.log(t, o.trim().split('\n').pop().slice(-200)); }
   catch (e) { fail++; console.log(t, 'SELHAL', (e.stdout || '').slice(-400)); }
 }
