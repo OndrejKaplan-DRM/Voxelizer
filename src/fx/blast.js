@@ -50,7 +50,7 @@ export function arrival(R, W) {
   if (Z < 0.06) return 0;
   if (Z <= 1.5) return kb(Z, [-0.7604, 1.8058, 0.1257, -0.0437, -0.0310, -0.00669]) * k / 1000;
   if (Z <= 40) return kb(Z, [-0.7137, 1.5732, 0.5561, -0.4213, 0.1054, -0.00929]) * k / 1000;
-  return arrival(40 * k, W) + (R - 40 * k) / 343;
+  return kb(40, [-0.7137, 1.5732, 0.5561, -0.4213, 0.1054, -0.00929]) * k / 1000 + (R - 40 * k) / 343;   // dál zvukem (bez rekurze: 40·k/k může být > 40)
 }
 // poloměr čela v čase t (inverze příchodu bisekcí)
 export function shockRadius(t, W) {

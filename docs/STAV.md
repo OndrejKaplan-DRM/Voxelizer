@@ -1,4 +1,4 @@
-# Stav – 2026-12-14 (verze 0.5.0, etapa 1.8)
+# Stav – 2026-12-14 (verze 0.6.0, etapa 1.9)
 
 Hotovo:
 - Jádro: chunky 32³, paleta 4 096 barev (32 materiálů světa + 240 barev editoru + vlastní), greedy meshing s per-vertex AO a volbou úhlopříčky, 3 workery (Blob), záložní běh na hlavním vlákně, streamování s prioritou podle vzdálenosti a pohledu, omezené nahrávání na GPU (3 meshe/snímek), okamžitý přemesh po kopání.
@@ -55,3 +55,11 @@ Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91
   - Časová osa (tnt.js): oslnění podle viditelnosti koule (5 paprsků), otřes a odhození kamery s příchodem čela, rázová vlna jako zkreslení obrazu v post.js (prstenec nad zemí i ve vzduchu), ohnivá koule se rozepne, lehce sbalí a přejde do valícího se prstence, saze od 0,1 s, nepravidelný hřib se sloupcem, vítr (WIND) unáší oblak, padající saze, ohníčky. Řetězení: do 0,6·W^⅓ vybuchne, v ohnivé kouli vzplane (DDT 30–50 %), dál odhozena a šňůra se může utrhnout (zhaslá nálož jde znovu zapálit).
   - Hráč: zdraví, smrt (plíce, ohnivá koule, střepiny Poissonovsky), pád z výšky, pískání v uších, návrat na start. Zvířata: blastHit podle druhu.
   - Test t5: a) 50 kg 25 m (26 kPa, kráter 0,97 m), b) 3 200 kg v lese 90 m (kráter 3,21 m, les do 40 m pryč, 50 kg 6 m vybuchla s ní, 400 kg odhozena), c) 400 kg 15 m (272 kPa, smrt). Testy t1–t7 OK.
+- 0.6.0 (E1.9, Ondrova zkouška 0.5.0: „pořád o řád mimo“):
+  - Ověřeno: 3,2 t ve 20 m už v 0.5.0 zabilo (690 kPa, odhození 70 m/s o 125 m) – Ondra měl nejspíš starý app.js z mezipaměti → index.html načítá app.js?v=VERSION.
+  - Ondrova volba B: síla všude ×10 (tnt.js BOOST = 10; účinná hmota kg × 10, fyzika v blast.js beze změny, hmota náloží pro odhození skutečná). 3,2 t ≈ 32 t: kráter 25 m / 6,9 m, ohnivá koule 107 m, smrt do 62 m, úlomky do 800 m.
+  - Oslnění: nad 0,75 bílé 0,4–1,2 s, přechod do ruda, dosvit do oranžova. Otřes jako kymácení obzoru (natočení kamery) + smyknutí ve směru vlny + pootočení.
+  - Kopule vlny výraznější (zkreslení ×30, mléčný závoj). Oheň částečně aditivní (svítí), saze uvnitř koule ve stejné vrstvě (promíchání), dohořívání zplodin v oblaku. Fire pool 2 600.
+  - Terén: 22–33 paprsků výhozu (černé šmouhy, rýhy do 35 cm), vytržené kusy země 15–55 cm, hořící pahýly a kmeny 20–70 s.
+  - Oprava: arrival() se zacyklil na hranici Z = 40 (rekurze) – teď přímý výpočet.
+  - Testy t1–t7 OK, t5 počítá meze z blast.js × BOOST.

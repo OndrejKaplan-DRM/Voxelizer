@@ -7,6 +7,9 @@
 //  t > tGlow  žhavé zplodiny zčernají sazemi, oblak se svine do prstence a stoupá (výška ~18·W^(1/3) m), vítr ho unáší,
 //             u velkých náloží vtáhne prach do sloupce; malé ohně a doutnání v ohnivé kouli; saze padají po větru.
 import * as THREE from 'three';
+const _orange = new THREE.Color(1, 0.62, 0.3);
+// zesílení výbuchů: náloži 50 / 400 / 3 200 kg se přiřadí účinek 10× větší hmoty TNT (fyzika v blast.js beze změny)
+export const BOOST = 10;
 import { SHARED } from '../render/voxmat.js';
 import { sfx, tinnitus } from '../audio/audio.js';
 import { blastInfo, overpressure, arrival, shockRadius, humanEffect, rng } from '../fx/blast.js';
@@ -45,7 +48,7 @@ function chargeMesh(kg) {
 
 export class Blasts {
   constructor(wm) {
-    this.wm = wm; this.charges = []; this.fx = []; this.events = []; this.flash = 0; this.white = 0;
+    this.wm = wm; this.charges = []; this.fx = []; this.events = []; this.flash = 0; this.white = 0; this.blind = 0; this.blindMax = 1;
     this.fuseMat = new THREE.LineBasicMaterial({ color: 0x3a2a18 });
   }
   // položit nálož na místo (metry, povrch pod ní)
@@ -128,7 +131,17 @@ export class Blasts {
     }
     this.flash = Math.max(light, this.flash - dt * 3);
     SHARED.flashI.value = this.flash;
-    this.white = Math.max(white, this.white - dt * 1.4);   // dosvit sítnice
+    // oslnění: silný záblesk (white > 0,75) oslepí na 0,4–1,2 s – bílá, pak přechod do ruda (přesvícená sítnice),
+    // potom dosvit do oranžova, pod ním už je vidět ohnivá koule
+    if (white > 0.75) { const h = 0.4 + 0.8 * (white - 0.75) / 0.25; if (h > this.blind) { this.blind = h; this.blindMax = h; } }
+    const wc = wm.post.whiteCol || (wm.post.whiteCol = new THREE.Color(1, 0.97, 0.9));
+    if (this.blind > 0) {
+      this.blind -= dt; const p = 1 - Math.max(0, this.blind) / this.blindMax, q = Math.min(1, Math.max(0, (p - 0.35) / 0.55));
+      wc.setRGB(1, 0.97 - 0.72 * q, 0.9 - 0.82 * q); this.white = 1 - 0.35 * q;
+    } else {
+      this.white = Math.max(white, this.white - dt * 0.9);
+      wc.lerp(_orange, Math.min(1, dt * 3));
+    }
     wm.post.white = this.white;
     wm.post.shock = shock;
   }
@@ -167,7 +180,7 @@ export class Blasts {
     }
   }
   detonate(c) {
-    const wm = this.wm, { x, y, z, kg } = c;
+    const wm = this.wm, { x, y, z } = c, kg = c.kg * BOOST;   // účinná hmota (Ondrova volba 2026-12-14: všude ×10)
     wm.scene.remove(c.mesh); if (c.line) { wm.scene.remove(c.line); c.line.geometry.dispose(); }
     c.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     const soil = wm.soilAt ? wm.soilAt(x, y, z) : 1;
@@ -240,8 +253,15 @@ export class Blasts {
         if (j >= 0) { S.smoke.u[j * 4] = R() * 6.283; S.smoke.u[j * 4 + 1] = Math.asin(R() * 1.7 - 0.7); S.smoke.u[j * 4 + 2] = 0.35 + R() * 0.75; S.smoke.wind[j] = 0; }
       }]);
     }
-    // vnitřní dohořívání ve stoupajícím oblaku (u velkých náloží viditelné rudé prosvítání)
-    if (k > 6) for (let i = 0; i < 30; i++) e.due.push([tGlow * (0.8 + R() * 1.5), () => { const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * 0.25, 0, 1.5 + R() * 2, C(0.9, 0.35, 0.05, 0.6), C(0.3, 0.05, 0, 0), 0, 0, place); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = R() * 6.283; S.fire.u[j * 4 + 2] = 0.3 + R() * 0.4; } }]);
+    // saze uvnitř ohnivé koule: tmavé obláčky ve stejné vrstvě jako oheň (premultiplikované „přes“), takže se
+    // s ohněm promíchají v pořadí vzniku – nejdřív pár šmouh, ke konci žhnutí převládnou
+    const nsf = Math.round(40 + k * 10);
+    for (let i = 0; i < nsf; i++) {
+      const t0 = tGlow * Math.pow(R(), 0.6) * 1.1;
+      e.due.push([t0, () => { const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.22 + R() * 0.2), Rf * 0.03, tGlow * (1.2 + R() * 1.5), C(0.05, 0.04, 0.035, 0.55 + 0.4 * t0 / tGlow), C(0.18, 0.17, 0.16, 0), 0, 0, place); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = Math.asin(R() * 1.6 - 0.6); S.fire.u[j * 4 + 2] = 0.2 + Math.sqrt(R()) * 0.85; } }]);
+    }
+    // dohořívání zplodin (TNT má málo kyslíku, zbytek dohoří se vzduchem): oranžové prosvítání ve stoupajícím valu
+    for (let i = 0; i < Math.round(20 + k * 6); i++) e.due.push([tGlow * (0.6 + R() * 2.5), () => { const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * 0.25, 0, tGlow * (1 + R() * 1.5) + 0.5, C(1, 0.45, 0.08, 0.7), C(0.3, 0.05, 0, 0), 0, 0, place); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = R() * 6.283; S.fire.u[j * 4 + 2] = 0.3 + R() * 0.4; } }]);
     // výhozový kužel prachu z kráteru
     for (let i = 0; i < 40 + k * 6; i++) { const a = R() * 6.283, u = 0.55 + R() * 0.45, sp = (12 + R() * 22) * Math.sqrt(k) * 0.6; S.smoke.spawn(x + (R() - 0.5) * I.crater.R, y, z + (R() - 0.5) * I.crater.R, Math.cos(a) * sp * (1 - u), sp * u, Math.sin(a) * sp * (1 - u), I.crater.R * (0.3 + R() * 0.3), I.crater.R * 0.25, 8 + R() * 10, e.dust0, e.dust1, 1.1, -0.4); }
     // sloupec: prach vtažený pod oblak (od ~100 kg), nepravidelně se kroutí a zaostává za čepicí
@@ -266,6 +286,20 @@ export class Blasts {
       for (let i = 0; i < 2 + k * 0.2; i++) { const a = R() * 6.283, r = R() * ringR(e.t) * 1.3, hc = rise(e.t); this.wm.parts.spawn(x + drift.x + tilt[0] * hc + Math.cos(a) * r, y + hc * (0.5 + R() * 0.4), z + drift.z + tilt[1] * hc + Math.sin(a) * r, WIND.x, -0.6, WIND.z, 0.05, 0.045, 0.04, 14, 0.015 + R() * 0.025, 0.03); }
       return true;
     } });
+    // hořící pahýly, kmeny a keře v ohnivé kouli a kolem ní: oheň tam, kde nad zemí zůstalo dřevo (0,4–8 m)
+    for (let i = 0, made = 0; i < 40 + k * 3 && made < 6 + k * 0.6; i++) {
+      const a = R() * 6.283, r = I.crater.R * 1.15 + R() * Rf * 1.4, fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r, dur = 20 + R() * 50;
+      made++;
+      e.due.push([tGlow * 1.5 + R() * 3, () => {
+        const g = this.ground(fx, fz, y); if (g == null) return; let hy = -1;
+        for (let h = 8; h >= 0.4; h -= 0.2) if (this.wm.lod.sample(Math.floor(fx / 0.01), Math.floor((g + h) / 0.01), Math.floor(fz / 0.01)) > 0) { hy = g + h; break; }
+        if (hy < 0) return; let ft = 0;
+        this.fx.push({ t: 0, update: (dt) => { ft += dt; if (ft > dur) return false; const w = Math.min(1, ft / 2) * (1 - ft / dur);
+          if (R() < dt * 30 * w) S.fire.spawn(fx + (R() - 0.5) * 0.7, hy - R() * (hy - g) * 0.8, fz + (R() - 0.5) * 0.7, 0, 1.5 + R() * 1.5, 0, 0.3 + R() * 0.3, 0.35, 0.8, FIRE0, FIRE1, 1, 1.5);
+          if (R() < dt * 5 * w) S.smoke.spawn(fx, hy + 0.5, fz, 0, 1.5, 0, 0.5, 0.9, 12, C(0.09, 0.08, 0.07, 0.65), C(0.42, 0.41, 0.4, 0), 0.4, 0.6);
+          return true; } });
+      }]);
+    }
     const nfires = Math.round(2 + k * 0.8);
     for (let i = 0; i < nfires; i++) {
       const a = R() * 6.283, r = I.crater.R * 1.2 + R() * Rf * 0.7, fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r, dur = 5 + R() * 25;
@@ -289,7 +323,10 @@ export class Blasts {
     const wm = this.wm, pl = wm.player, h = humanEffect(d, e.W), I = e.I;
     const dir = pl.p.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(e.c).normalize();
     const s = Math.max(0, Math.log10(h.P / 0.3));
-    wm.shake = Math.max(wm.shake, Math.min(3, s * 0.55));
+    wm.shake = Math.max(wm.shake, Math.min(7, s * s * 0.45));
+    // smyknutí: kamera poskočí ve směru vlny (až ~1,2 m), otočí se od výbuchu
+    if (!wm.kick) wm.kick = new THREE.Vector3();
+    wm.kick.addScaledVector(dir, Math.min(1.2, s * s * 0.1)); pl.yaw += (Math.random() - 0.5) * Math.min(0.9, s * 0.18);
     pl.roll += (Math.random() - 0.5) * Math.min(0.8, s * 0.15);
     pl.pitch += (Math.random() - 0.3) * Math.min(0.5, s * 0.08);
     if (h.v > 0.8) { const v = Math.min(70, h.v); pl.v.addScaledVector(dir, v); pl.v.y += v * 0.3 + 1; pl.stun = Math.max(pl.stun || 0, Math.min(4, 0.4 + v / 6)); pl.ground = false; }

@@ -41,11 +41,11 @@ void main(){
   if (shA > 0.001) {
     shk = shockBand(vUv);
     if (shk > 0.002) { float e = 1.5; vec2 g = vec2(shockBand(vUv + vec2(px.x * e, 0.0)) - shockBand(vUv - vec2(px.x * e, 0.0)), shockBand(vUv + vec2(0.0, px.y * e)) - shockBand(vUv - vec2(0.0, px.y * e)));
-      uv0 = vUv + g * shA * 18.0 * px * 60.0; }
+      uv0 = vUv + g * shA * 30.0 * px * 60.0; }
   }
   float c = max(coc(texture(tDep, uv0).r), inside * maxR * 2.5);
   vec4 base = texture(tCol, uv0);
-  if (c < 0.5) { vec3 cb = base.rgb + shk * shA * 0.08; cb = mix(cb, whiteCol, white); o = vec4(mix(cb, vec3(0.05, 0.045, 0.04) + cb * 0.15, inside * 0.85), 1.0); return; }
+  if (c < 0.5) { vec3 cb = mix(base.rgb, vec3(0.92, 0.93, 0.95), shk * shA * 0.28); cb = mix(cb, whiteCol, white); o = vec4(mix(cb, vec3(0.05, 0.045, 0.04) + cb * 0.15, inside * 0.85), 1.0); return; }
   vec3 acc = base.rgb; float w = 1.0;
   for (int i = 0; i < 12; i++) {
     vec2 uv = uv0 + K[i] * c * px;
@@ -53,7 +53,7 @@ void main(){
     float k = clamp(cs / c, 0.0, 1.0);
     acc += texture(tCol, uv).rgb * k; w += k;
   }
-  vec3 col = acc / w + shk * shA * 0.08;
+  vec3 col = mix(acc / w, vec3(0.92, 0.93, 0.95), shk * shA * 0.28);   // kopule: zkreslení + mléčný kondenzační závoj
   col = mix(col, whiteCol, white);                                         // záblesk: přesvícení
   col = mix(col, vec3(0.05, 0.045, 0.04) + col * 0.15, inside * 0.85);   // ve hmotě: tma
   o = vec4(col, 1.0);

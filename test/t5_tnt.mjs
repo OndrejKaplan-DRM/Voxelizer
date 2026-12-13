@@ -3,6 +3,9 @@
 // SC=c: 400 kg, hráč 15 m (smrt). Bez SC běží všechny tři.
 import { serve, open, snap } from './h.mjs';
 import fs from 'fs';
+import { blastInfo, overpressure } from '../src/fx/blast.js';
+const BOOST = 10;   // tnt.js: účinná hmota = kg × 10 (Ondrova volba)
+const X = (kg) => blastInfo(kg * BOOST, 1);
 fs.mkdirSync('test/out', { recursive: true });
 const srv = await serve();
 const bad = [], R = {};
@@ -37,9 +40,9 @@ if (which.includes('a')) {
   await settle(page);
   R.a = await page.evaluate(() => { const w = window.__vox.app.world; return { ...w.stats().blast, hp: w.player.hp, crater: w.lastCraterMs }; });
   R.a.depth = await depth(page, c);
-  if (!(R.a.depth > 0.5 && R.a.depth < 1.2)) bad.push('a: hloubka kráteru ' + R.a.depth + ' (fyzika 0,8 m)');
-  if (!(R.a.P > 15 && R.a.P < 40)) bad.push('a: přetlak u hráče ' + R.a.P);
-  if (R.a.hp < 60) bad.push('a: hráč 25 m od 50 kg je zraněný příliš ' + R.a.hp);
+  { const D = X(50).crater.depth, P = overpressure(25 / X(50).k); R.a.expect = { D: +D.toFixed(2), P: +P.toFixed(0) };
+  if (!(R.a.depth > D * 0.6 && R.a.depth < D * 1.4)) bad.push('a: hloubka kráteru ' + R.a.depth + ' (fyzika ' + D.toFixed(2) + ' m)');
+  if (!(R.a.P > P * 0.8 && R.a.P < P * 1.25)) bad.push('a: přetlak u hráče ' + R.a.P + ' (fyzika ' + P.toFixed(0) + ')'); }
   await page.evaluate(([x, y, z]) => { const p = window.__vox.app.world.player; p.fly = true; p.p.set(x - 6, y + 5, z); p.pitch = -0.7; }, [c.x, c.y, c.z]);
   await settle(page); await snap(page, 'test/out/tnt_a_top.png');
   if (E(errs).length) bad.push('a: ' + E(errs).slice(0, 2).join(' | '));
@@ -75,7 +78,7 @@ if (which.includes('b')) {
   R.b.depth = await depth(page, c);
   R.b_after = { near: await woods(page, c, 12, 40), mid: await woods(page, c, 40, 70), far: await woods(page, c, 70, 110) };
   if (R.b.ops < 2) bad.push('b: druhá nálož (6 m) se nepřenesla ' + JSON.stringify(R.b));
-  if (!(R.b.depth > 2 && R.b.depth < 4.5)) bad.push('b: hloubka kráteru ' + R.b.depth + ' (fyzika 3,2 m)');
+  { const D = X(3200).crater.depth; if (!(R.b.depth > D * 0.6 && R.b.depth < D * 1.4)) bad.push('b: hloubka kráteru ' + R.b.depth + ' (fyzika ' + D.toFixed(2) + ' m)'); }
   if (R.b_before.near > 0.02 && R.b_after.near > R.b_before.near * 0.3) bad.push('b: stromy do 40 m zůstaly ' + JSON.stringify([R.b_before, R.b_after]));
   await page.evaluate(([x, y, z]) => { const p = window.__vox.app.world.player; p.fly = true; p.dead = false; p.p.set(x - 45, y + 30, z - 10); p.yaw = -Math.PI / 2 + 0.2; p.pitch = -0.45; }, [c.x, c.y, c.z]);
   await settle(page, 200); await snap(page, 'test/out/tnt_b_top.png');

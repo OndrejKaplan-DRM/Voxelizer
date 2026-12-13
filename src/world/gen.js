@@ -61,7 +61,8 @@ export function opInfo(o) {
   const harm = []; for (let i = 2; i <= 5; i++) harm.push([i, (R() - 0.5) * 0.22 / (i - 1), R() * Math.PI * 2]);
   I = { W, b, Rc: b.crater.R, D: b.crater.depth, lip: b.crater.lip, ej: b.crater.ejecta, fb: b.fireball.R,
     harm, el: 1 + R() * 0.12, ea: R() * Math.PI, sx: (R() - 0.5) * 0.15 * b.crater.R, sz: (R() - 0.5) * 0.15 * b.crater.R,
-    rTree: b.ranges.leaves, terr: Math.max(b.crater.ejecta * 1.25, b.fireball.R * 1.5) };
+    nRay: 22 + Math.floor(R() * 12),
+    rTree: b.ranges.leaves, terr: Math.max(b.crater.ejecta * 4, b.fireball.R * 1.5) };
   if (OPI.size > 200) OPI.clear();
   OPI.set(key, I); Object.defineProperty(o, '_i', { value: I, enumerable: false, configurable: true }); return I;
 }
@@ -105,11 +106,23 @@ export function applyOps(data, world, seed, s, ox, oy, oz, ops) {
       if (r >= 1) {
         const re = d / I.ej;
         add = I.lip * Math.pow(r, -3) * (0.6 + 0.8 * hash3(Math.floor(wx / 0.3), 3, Math.floor(wz / 0.3), o.seed));
-        if (r > 1 && re > 1) add = hash3(Math.floor(wx / 0.25), 9, Math.floor(wz / 0.25), o.seed) < 0.08 / (re * re) ? 0.1 + 0.15 * hash3(Math.floor(wx / 0.25), 4, Math.floor(wz / 0.25), o.seed) : 0;
+        // za souvislým výhozem vytržené kusy země (buňky 0,5 m, výška 15–55 cm), řidší s (vzdálenost)²
+        if (r > 1 && re > 1) add = hash3(Math.floor(wx / 0.5), 9, Math.floor(wz / 0.5), o.seed) < 0.12 / (re * re) ? 0.15 + 0.4 * hash3(Math.floor(wx / 0.5), 4, Math.floor(wz / 0.5), o.seed) : 0;
         if (add < s * 0.5) add = 0;
       }
-      // ohoření: ohnivá koule spálí trávu a povrch, okraj náhodně
-      const burn = d < I.fb * 0.9 ? 1 : Math.max(0, 1 - (d - I.fb * 0.9) / (I.fb * 0.6));
+      // paprsky od kráteru: ~28 úzkých pruhů různé délky (výhoz letí v proudech) – černé šmouhy a rýhy vyorané úlomky
+      let gouge = 0, streak = 0;
+      if (r >= 1) {
+        const a = (Math.atan2(dz, dx) / 6.2832 + 0.5) * I.nRay, ri = Math.floor(a), hr = hash3(ri, 7, 0, o.seed), hw = hash3(ri, 8, 0, o.seed);
+        if (hr > 0.3) {
+          const Lr = I.ej * (1.3 + 2.7 * hash3(ri, 10, 0, o.seed)), u = d / Lr, w = 0.08 + 0.22 * hw, fr = (a - ri - 0.5) / w;
+          const ray = Math.exp(-fr * fr) * Math.max(0, 1 - u) * (0.75 + 0.5 * N.c.n2(d / 1.5, ri * 3.1));
+          streak = Math.min(1, ray * 1.6);
+          if (ray > 0.55 && u < 0.75) gouge = Math.min(0.35, (0.05 + 0.25 * (1 - u)) * (ray - 0.4) * 2) * Math.min(1, I.D);
+        }
+      }
+      // ohoření: ohnivá koule spálí trávu a povrch, okraj náhodně; v paprscích saze dál
+      const burn = Math.max(d < I.fb * 0.9 ? 1 : Math.max(0, 1 - (d - I.fb * 0.9) / (I.fb * 0.6)), streak * 0.9);
       const P = r < 1 ? 1e4 : opP(o, d);
       for (let y = 0; y < CS; y++) {
         const wy = oy + (y + 0.5) * s, i = x + y * CS + z * CS2, v = data[i];
@@ -118,10 +131,11 @@ export function applyOps(data, world, seed, s, ox, oy, oz, ops) {
           if (v && wy <= floor && wy > floor - Math.max(s, 0.3)) { const q = hash3(Math.floor(wx / 0.15), Math.floor(wy / 0.15), Math.floor(wz / 0.15), o.seed); data[i] = q < 0.45 ? B.cerna : q < 0.75 ? B.tmavykamen : B.hlina; n++; }
           continue;
         }
+        if (gouge > 0 && v && wy > h - gouge && wy < h + 0.25) { data[i] = 0; n++; continue; }   // rýha
         // nad terénem: tráva a drobnosti smetené do ~P 20 kPa, spálené v ohnivé kouli
         if (v && wy > h + s * 0.5 && wy < h + 0.2 && (v === B.trava2 || v === B.kvet_r || v === B.kvet_z) && (P > 20 || hash3(Math.floor(wx / 0.04), 1, Math.floor(wz / 0.04), o.seed) < burn)) { data[i] = 0; n++; continue; }
         if (add > 0 && !v && wy > h && wy <= h + add) { const q = hash3(Math.floor(wx / 0.12), Math.floor(wy / 0.12), Math.floor(wz / 0.12), o.seed); data[i] = q < 0.25 * burn ? B.spalenina : q < 0.33 ? B.kamen : B.hlina; n++; continue; }
-        if (v && burn > 0 && wy <= h + add && wy > h + add - Math.max(s, 0.1)) {
+        if (v && burn > 0 && wy <= h + add - gouge && wy > h + add - gouge - Math.max(s, 0.1)) {
           // ohoření v souvislých skvrnách (šum ~0,7 m + jemná zrnitost), uvnitř koule saze, ke kraji ohořelá zem a popel
           const q = 0.5 + 0.5 * N.b.n2(wx / 0.7, wz / 0.7) * 0.8 + (hash3(Math.floor(wx / 0.06), 2, Math.floor(wz / 0.06), o.seed) - 0.5) * 0.3;
           if (q < burn * 1.05) { const c = hash3(Math.floor(wx / 0.25), 6, Math.floor(wz / 0.25), o.seed); data[i] = d < I.fb * 0.45 ? (c < 0.55 ? B.cerna : B.spalenina) : (c < 0.7 ? B.spalenina : c < 0.85 ? B.popel : B.cerna); n++; }

@@ -25,7 +25,9 @@ void main(){
   float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
   float a = pow(1.0 - r2, 1.6) * vCol.a;
   vec3 c = mix(vCol.rgb, fogCol, vFog * (1.0 - add));
-  o = add > 0.5 ? vec4(c * a, a) : vec4(c, a * (1.0 - vFog * 0.7));
+  // oheň: světlé obláčky svítí (část aditivně: menší alfa než příspěvek barvy), tmavé saze ve stejné vrstvě kryjí
+  float lum = dot(vCol.rgb, vec3(0.3, 0.5, 0.2));
+  o = add > 0.5 ? vec4(c * a * (1.0 + lum * 0.8), a * (1.0 - 0.55 * smoothstep(0.25, 0.6, lum))) : vec4(c, a * (1.0 - vFog * 0.7));
 }`;
 
 // vítr (m/s) v ~10 m nad zemí; nastavuje Svět, obláčky se mu přizpůsobují postupně (vyšší a starší víc)
@@ -93,7 +95,7 @@ class Layer {
 }
 
 export class Smoke {
-  constructor(scene) { this.smoke = new Layer(scene, 4000, false); this.fire = new Layer(scene, 1400, true); }
+  constructor(scene) { this.smoke = new Layer(scene, 4000, false); this.fire = new Layer(scene, 2600, true); }
   update(dt) { this.smoke.update(dt); this.fire.update(dt); }
   get n() { return this.smoke.n + this.fire.n; }
   dispose() { for (const L of [this.smoke, this.fire]) { L.mesh.parent && L.mesh.parent.remove(L.mesh); L.geo.dispose(); L.mat.dispose(); } }

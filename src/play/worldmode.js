@@ -1,6 +1,7 @@
 import { act, actHit } from '../ui/keymap.js';
 // Rozhraní „Svět“: procházení, stavění, kopání, výbuchy, razítko modelů z Dílny, den a noc, ukládání.
 import * as THREE from 'three';
+const _sq = new THREE.Quaternion(), _se = new THREE.Euler();
 import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey, ckeyX, ckeyY, ckeyZ } from '../core/const.js';
 import { hash3 } from '../core/noise.js';
 const hash01 = (x, y, z) => hash3(x, y, z, 99);
@@ -306,10 +307,15 @@ export class WorldMode {
     pl.events.length = 0;
     pl.applyCamera(this.camera, dt);
     this.guardCamera(dt);
+    // otřes: obzor se kymácí (natočení kamery, plynulé součty sinů), k tomu drobné chvění polohy a smyknutí ve směru vlny
     if (this.shake > 0.001) {
-      this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3;
-      this.shake *= Math.pow(0.02, dt);
+      const s = this.shake, t = this.t, q = this.camera.quaternion;
+      const rx = (Math.sin(t * 23.1) * 0.6 + Math.sin(t * 41.7 + 1.3) * 0.4) * s * 0.035, rz = (Math.sin(t * 19.3 + 2.1) * 0.6 + Math.sin(t * 37.9) * 0.4) * s * 0.045, ry = Math.sin(t * 29.7 + 0.7) * s * 0.02;
+      _sq.setFromEuler(_se.set(rx, ry, rz, 'YXZ')); q.multiply(_sq);
+      this.camera.position.x += (Math.random() - 0.5) * s * 0.08; this.camera.position.y += (Math.random() - 0.5) * s * 0.08;
+      this.shake *= Math.pow(0.12, dt);
     }
+    if (this.kick && this.kick.lengthSq() > 1e-6) { this.camera.position.add(this.kick); this.kick.multiplyScalar(Math.pow(0.004, dt)); }
     // cíl a akce
     const h = this.target();
     const it = this.slotItem();
