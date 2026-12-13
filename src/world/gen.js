@@ -6,7 +6,7 @@ import { makeNoise, hash3 } from '../core/noise.js';
 import { treePrims, rasterTree } from './trees.js';
 
 export const WORLDS = {
-  krajina: { name: 'Krajina', yMin: -8, yMax: 140, sea: 19.2, spawn: [0, 0] },
+  krajina: { name: 'Krajina', yMin: -8, yMax: 140, sea: 20.48, spawn: [0, 0] },
   plocha:  { name: 'Plochá stavební plocha', yMin: -4, yMax: 40, sea: -100, spawn: [0, 0] },
 };
 
@@ -19,7 +19,7 @@ function ctx(seed) {
 
 // výška terénu v metrech; detail = jemné nerovnosti (jen pro jemné úrovně)
 export function heightAt(world, seed, x, z, fine = true) {
-  if (world === 'plocha') return 12.8;      // násobek 6,4 m: rovina sedí na mřížce všech úrovní
+  if (world === 'plocha') return 10.24;      // násobek 5,12 m: rovina sedí na mřížce všech úrovní
   const N = ctx(seed);
   const cont = N.a.fbm2(x / 900, z / 900, 3);
   const hills = N.b.fbm2(x / 190, z / 190, 5);
@@ -36,7 +36,7 @@ export function genChunk(world, seed, L, cx, cy, cz) {
   const W = WORLDS[world] || WORLDS.krajina;
   const s = lvlSize(L), size = CS * s;
   const ox = cx * size, oy = cy * size, oz = cz * size;
-  const N = ctx(seed), sea = W.sea, fine = L <= 1;
+  const N = ctx(seed), sea = W.sea, fine = s <= 0.08;
   const H = new Float32Array(CS2); let hmax = -1e9, hmin = 1e9;
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const h = heightAt(world, seed, ox + (x + 0.5) * s, oz + (z + 0.5) * s, fine); H[x + z * CS] = h; if (h > hmax) hmax = h; if (h < hmin) hmin = h;
@@ -44,7 +44,7 @@ export function genChunk(world, seed, L, cx, cy, cz) {
   const treeTop = hmax + 16;
   if (oy > treeTop && oy > sea) return { uni: 0 };
   // celý pod povrchem a bez jeskyní → jednolitý kámen
-  const caves = world !== 'plocha' && L <= 3;
+  const caves = world !== 'plocha' && s <= 0.33;
   if (oy + size < hmin - 1.2 && !caves) return { uni: oy + size < 2 ? B.tmavykamen : B.kamen };
   const data = new Uint16Array(CS3);
   let filled = 0;
@@ -81,16 +81,18 @@ export function genChunk(world, seed, L, cx, cy, cz) {
       if (v) { data[x + y * CS + z * CS2] = v; filled++; }
     }
     // tráva a květiny jen v nejjemnějších úrovních
-    if (L === 0 && (top === B.trava || top === B.trava2)) {
-      const r = hash3(Math.floor(wx / 0.05), 7, Math.floor(wz / 0.05), seed);
-      if (r < 0.10 && h > sea + 0.6) {
-        const hh = 1 + Math.floor(r * 30) % 3;
-        for (let k = 1; k <= hh; k++) { const y = vtop + k - Math.round(oy / s); if (y >= 0 && y < CS) { data[x + y * CS + z * CS2] = r < 0.004 ? (r < 0.002 ? B.kvet_r : B.kvet_z) : B.trava2; filled++; } }
+    if (s <= 0.04 && (top === B.trava || top === B.trava2)) {
+      // stébla 2 × 2 cm, výška 3–12 cm; v úrovni 4 cm už jen hrubší náznak, dál nic (drobnosti < 10 cm v dálce mizí)
+      const r = hash3(Math.floor(wx / 0.02), 7, Math.floor(wz / 0.02), seed);
+      if (r < 0.14 && h > sea + 0.6) {
+        const hm = 0.03 + hash3(Math.floor(wx / 0.02), 8, Math.floor(wz / 0.02), seed) * 0.09;
+        const hh = Math.max(1, Math.round(hm / s)), fl = r < 0.005;
+        for (let k = 1; k <= hh; k++) { const y = vtop + k - Math.round(oy / s); if (y >= 0 && y < CS) { data[x + y * CS + z * CS2] = fl && k === hh ? (r < 0.0025 ? B.kvet_r : B.kvet_z) : B.trava2; filled++; } }
       }
     }
   }
   // stromy: buňky 3,5 × 3,5 m, jeden kandidát na buňku; malé stromy se v hrubých úrovních vynechají
-  if (world !== 'plocha' && L <= 6) {
+  if (world !== 'plocha' && s < 5) {
     const vx0 = Math.round(ox / s), vy0 = Math.round(oy / s), vz0 = Math.round(oz / s);
     const put = (vx, vy, vz, v, onlyAir) => {
       const lx = vx - vx0, ly = vy - vy0, lz = vz - vz0;
@@ -120,10 +122,10 @@ export function genChunk(world, seed, L, cx, cy, cz) {
       else if (m < -0.25) sp = sp0 < 0.08 ? 'baobab' : (sp0 < 0.5 ? 'ker' : 'borovice');
       else if (forest > 0.3) sp = sp0 < 0.45 ? 'buk' : (sp0 < 0.8 ? 'dub' : 'smrk');
       else sp = sp0 < 0.25 ? 'dub' : sp0 < 0.45 ? 'jablon' : sp0 < 0.65 ? 'topol' : sp0 < 0.85 ? 'ker' : 'buk';
-      if (L >= 5 && sp === 'ker') continue;
+      if (s >= 1.2 && sp === 'ker') continue;
       const tseed = ((gx * 73856093) ^ (gz * 19349663) ^ seed) >>> 0;
       const T = treePrims(tx, h - 0.05, tz, sp, tseed, 0.35);
-      if (L >= 6 && T.H < 10) continue;   // v dálce drobné stromy nekreslit
+      if (s >= 2.5 && T.H < 10) continue;   // v dálce drobné stromy nekreslit
       rasterTree(T, s, vx0, vy0, vz0, vx0 + CS, vy0 + CS, vz0 + CS, put, tseed);
     }
   }

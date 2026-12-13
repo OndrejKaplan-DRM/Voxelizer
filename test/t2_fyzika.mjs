@@ -1,46 +1,46 @@
-// Fyzika hráče na ploché mapě (rozměry v metrech, voxel 5 cm): schod 25 cm vyšlápne, zeď 1,5 m zastaví, krčení na hraně nespadne, skok, voda, létání.
+// Fyzika hráče na ploché mapě (rozměry v metrech, voxel 1 cm): schod 25 cm vyšlápne, zeď 1,5 m zastaví, krčení na hraně nespadne, skok, voda, létání.
 import { serve, open } from './h.mjs';
 const srv = await serve();
 const { browser, page, errs } = await open();
 await page.evaluate(() => { window.__vox.app.hold = true; window.__vox.app.startWorld('plocha', 77); });
 for (let i = 0; i < 300; i++) { const ok = await page.evaluate(() => { const v = window.__vox; v.step(1 / 30, 2); return v.app.world.spawned; }); if (ok) break; await page.waitForTimeout(100); }
 const R = await page.evaluate(() => {
-  const v = window.__vox, w = v.app.world, p = w.player, B = v.B, out = {}, VS = 0.05;
+  const v = window.__vox, w = v.app.world, p = w.player, B = v.B, out = {}, VS = 0.01;
   // kvádr v metrech [x0,x1) × [y0,y1) × [z0,z1)
-  const box = (x0, y0, z0, x1, y1, z1, val) => { for (let z = Math.round(z0 / VS); z < Math.round(z1 / VS); z++) for (let y = Math.round(y0 / VS); y < Math.round(y1 / VS); y++) for (let x = Math.round(x0 / VS); x < Math.round(x1 / VS); x++) w.edit(x, y, z, val); w.commit(); };
+  const box = (x0, y0, z0, x1, y1, z1, val) => { w.region(Math.round(x0 / VS), Math.round(y0 / VS), Math.round(z0 / VS), Math.round(x1 / VS) - 1, Math.round(y1 / VS) - 1, Math.round(z1 / VS) - 1, () => val); w.commit(); };
   const run = (keys, s) => { for (let i = 0; i < s * 60; i++) p.update(1 / 60, { keys }); };
-  const reset = (x, z) => { p.p.set(x, 12.85, z); p.v.set(0, 0, 0); p.yaw = 0; p.fly = false; run({}, 0.5); };
-  // povrch plochy: 12,8 m
+  const reset = (x, z) => { p.p.set(x, 10.29, z); p.v.set(0, 0, 0); p.yaw = 0; p.fly = false; run({}, 0.5); };
+  // povrch plochy: 10,24 m
   reset(0.25, 0.25); out.floorY = +p.p.y.toFixed(3); out.ground = p.ground;
   // schod 1 voxel ve směru -Z (yaw 0 = dopředu -Z)
-  box(-1, 12.8, -3.5, 1.5, 13.05, -2.5, B.kamen);
+  box(-1, 10.24, -3.5, 1.5, 10.49, -2.5, B.kamen);
   let my = 0; for (let i = 0; i < 90; i++) { p.update(1 / 60, { keys: { fwd: true } }); my = Math.max(my, p.p.y); } out.step1 = { y: +my.toFixed(2), z: +p.p.z.toFixed(2) };
   // zeď 3 voxely
   reset(10.25, 0.25);
-  box(8, 12.8, -3.2, 13, 14.3, -2.8, B.kamen);
+  box(8, 10.24, -3.2, 13, 11.74, -2.8, B.kamen);
   run({ fwd: true }, 2); out.wall3 = { z: +p.p.z.toFixed(2), blocked: p.p.z > -3.0 };
   // skok přes zídku 0,8 m – s rozběhem
   reset(30.25, 0.25);
-  box(28, 12.8, -3.2, 33, 13.6, -2.8, B.kamen);
+  box(28, 10.24, -3.2, 33, 11.04, -2.8, B.kamen);
   for (let i = 0; i < 120; i++) p.update(1 / 60, { keys: { fwd: true, run: true, jump: i > 30 && i < 40, jumpPressed: i === 31 } });
   out.jump2 = { z: +p.p.z.toFixed(2), over: p.p.z < -3.5 };
   // krčení na hraně jámy
   reset(50.25, 0.25);
-  box(48, 9.8, -7, 53, 12.8, -3, 0);
-  run({ fwd: true, crouch: true }, 3); out.crouchEdge = { y: +p.p.y.toFixed(2), z: +p.p.z.toFixed(2), safe: p.p.y > 12.7 };
+  box(48, 7.24, -7, 53, 10.24, -3, 0);
+  run({ fwd: true, crouch: true }, 3); out.crouchEdge = { y: +p.p.y.toFixed(2), z: +p.p.z.toFixed(2), safe: p.p.y > 10.14 };
   // bez krčení spadne
   run({ fwd: true }, 2); out.fall = { y: +p.p.y.toFixed(2) };
   // voda: bazén a plavání nahoru
   reset(70.25, 0.25);
-  box(68, 9.8, -3, 73, 12.8, 3, B.voda);
-  p.p.set(70.25, 10.8, 0.25); p.v.set(0, 0, 0); run({}, 1); out.sink = { y: +p.p.y.toFixed(2), water: p.inWater };
+  box(69, 7.24, -1, 72, 10.24, 1.5, B.voda);
+  p.p.set(70.25, 8.24, 0.25); p.v.set(0, 0, 0); run({}, 1); out.sink = { y: +p.p.y.toFixed(2), water: p.inWater };
   run({ jump: true }, 2); out.swimUp = { y: +p.p.y.toFixed(2), water: p.inWater, head: p.headWater };
   // létání
   reset(-20.25, 0.25); p.fly = true; run({ jump: true }, 1); out.fly = { y: +p.p.y.toFixed(2), fly: p.fly };
   return out;
 });
 R.errs = errs.filter((e) => !e.includes('ReadPixels'));
-const ok = R.ground && R.step1.y > 13.0 && R.wall3.blocked && R.jump2.over && R.crouchEdge.safe && R.fall.y < 12.3 && R.sink.water && R.swimUp.y > R.sink.y && R.fly.y > 17 && !R.errs.length;
+const ok = R.ground && R.step1.y > 10.44 && R.wall3.blocked && R.jump2.over && R.crouchEdge.safe && R.fall.y < 9.74 && R.sink.water && R.swimUp.y > R.sink.y && R.fly.y > 14.4 && !R.errs.length;
 console.log(JSON.stringify(R), ok ? 'OK' : 'SELHALO');
 await browser.close(); srv.close();
 process.exit(ok ? 0 : 1);

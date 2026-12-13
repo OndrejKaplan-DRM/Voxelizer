@@ -32,7 +32,7 @@ export class VoxelWorld {
   chunk(cx, cy, cz) { return this.chunks.get(ckey(cx, cy, cz)); }
   ensure(cx, cy, cz) {
     const k = ckey(cx, cy, cz); let c = this.chunks.get(k);
-    if (!c) { c = this.edits.get(k) || new Chunk(cx, cy, cz, this.L); this.chunks.set(k, c); }
+    if (!c) { c = this.edits.get(k) || new Chunk(cx, cy, cz, this.L); c.dead = false; this.chunks.set(k, c); }
     return c;
   }
   get(x, y, z) {

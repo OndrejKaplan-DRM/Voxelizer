@@ -40,7 +40,7 @@ export class WorldMode {
     this.player = new Player(this.lod);
     const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
     this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
-    this.brush = 5; this.block = 5;      // štětec kopání a velikost stavební kostky (ve voxelech po 5 cm)
+    this.brush = 8; this.block = 10;      // poloměr štětce kopání a hrana stavební kostky (ve voxelech = cm)
     this.spawned = false;
     // zvýraznění cíle
     const hb = new THREE.BoxGeometry(VS * 1.004, VS * 1.004, VS * 1.004);
@@ -60,17 +60,19 @@ export class WorldMode {
     setListener(() => ({ pos: this.camera.position, right: new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion) }));
     this.load();
   }
-  get id() { return `v3:${this.type}:${this.seed}`; }
+  get id() { return `v4:${this.type}:${this.seed}`; }
   setQuality(q) { this.stream.q = q; this.stream.dirtySel = true; }
 
   // --- úpravy světa ---
-  edit(x, y, z, v) { if (this.lod.set0(x, y, z, v)) { this.touched.add(this.world.chunk(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))); return true; } return false; }
+  edit(x, y, z, v) { const r = this.lod.region(x, y, z, x, y, z, () => v); for (const c of r.touched) this.touched.add(c); return r.n > 0; }
+  // hromadná úprava kvádru ve voxelech L0 (viz LodWorld.region)
+  region(x0, y0, z0, x1, y1, z1, fn) { const r = this.lod.region(x0, y0, z0, x1, y1, z1, fn); for (const c of r.touched) this.touched.add(c); return r.n; }
   // po dávce úprav: okamžitý přemesh dotčených chunků L0 (+ sousedů na hraně) a promítnutí do hrubších úrovní
   commit() {
     if (!this.touched.size) return;
     const set = new Set();
     for (const c of this.touched) { if (!c) continue; set.add(c); for (const [a, b, e] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) { const n = this.world.chunk(c.cx + a, c.cy + b, c.cz + e); if (n && n.state === 2 && this.stream.meshQ.has(n)) set.add(n); } }
-    for (const c of set) this.stream.remeshNow(c);
+    for (const c of set) if (this.stream.needed.has(c)) this.stream.remeshNow(c);
     this.touched.clear();
     this.lod.flush();
     this.dirtySave = true;
@@ -80,36 +82,48 @@ export class WorldMode {
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
     return raycast(this.lod.ray, this.camera.position, dir, 6);
   }
+  // velikosti štětce a kostky: 1, 2, 3, 5, 8, 10, 15, 20, 30, 50 cm
+  sizeStep(d) {
+    const S = [1, 2, 3, 5, 8, 10, 15, 20, 30, 50];
+    let i = S.findIndex((q) => q >= this.block); if (i < 0) i = S.length - 1;
+    i = Math.max(0, Math.min(S.length - 1, i + d)); this.block = S[i]; this.brush = Math.max(1, Math.round(S[i] * 0.8));
+    this.app.toast(`Kostka ${this.block} cm · štětec ⌀ ${this.brush * 2} cm`);
+  }
   slotItem() { return this.slots[this.sel]; }
+  // kopání: koule o poloměru brush (cm = voxely L0); tmavý kámen u dna se nekope
   dig(h) {
-    const v = h.v, r = this.brush;
-    let n = 0;
-    this.sphere(h.x, h.y, h.z, r * 0.5 + 0.4, (x, y, z) => { const w = this.lod.ray.get(x, y, z); if (w && !(w === B.tmavykamen && y * VS < 0.5)) { if (this.edit(x, y, z, 0)) n++; } });
+    const v = h.v, r = this.brush, R2 = r * r, floorV = Math.ceil(0.5 / VS);
+    const n = this.region(h.x - r, h.y - r, h.z - r, h.x + r, h.y + r, h.z + r, (x, y, z, w) => {
+      if (!w) return; const dx = x - h.x, dy = y - h.y, dz = z - h.z; if (dx * dx + dy * dy + dz * dz > R2) return;
+      if (w === B.tmavykamen && y < floorV) return; return 0;
+    });
     this.commit();
     if (!n) return;
     const c = (h.x + 0.5) * VS, cy = (h.y + 0.5) * VS, cz = (h.z + 0.5) * VS;
-    this.parts.burst(c, cy, cz, 8 + Math.min(30, n >> 3), hexOf(v), 2.2, 0.6, 0.03 + r * 0.006);
+    this.parts.burst(c, cy, cz, 8 + Math.min(30, n >> 9), hexOf(v), 2.2, 0.6, Math.max(0.01, r * VS * 0.25));
     const m = pal.mat[v];
-    sfx(m === M_GLASS ? 'glass.break' : (v === B.kmen || v === B.prkna) ? 'debris.wood' : m === M_LEAVES ? 'swipe' : 'debris.stone', { x: c, y: cy, z: cz }, { vol: 0.35 + Math.min(0.5, n / 800) });
+    sfx(m === M_GLASS ? 'glass.break' : (v === B.kmen || v === B.prkna) ? 'debris.wood' : m === M_LEAVES ? 'swipe' : 'debris.stone', { x: c, y: cy, z: cz }, { vol: 0.35 + Math.min(0.5, n / 60000) });
   }
+  // stavění: kostka o hraně block (cm) zarovnaná na mřížku kostek
   place(h, v) {
     const b = this.block;
     const tx = h.x + h.nx, ty = h.y + h.ny, tz = h.z + h.nz;
     const x0 = Math.floor(tx / b) * b, y0 = Math.floor(ty / b) * b, z0 = Math.floor(tz / b) * b;
-    // nepostavit do hráče
     const p = this.player.p, hw = this.player.hw, isSolid = pal.mat[v] !== M_WATER;
     if (isSolid && x0 * VS < p.x + hw && (x0 + b) * VS > p.x - hw && y0 * VS < p.y + this.player.h && (y0 + b) * VS > p.y && z0 * VS < p.z + hw && (z0 + b) * VS > p.z - hw) return;
-    let n = 0;
-    for (let z = z0; z < z0 + b; z++) for (let y = y0; y < y0 + b; y++) for (let x = x0; x < x0 + b; x++) { const w = this.lod.ray.get(x, y, z); if (!w || pal.mat[w] === M_WATER) { if (this.edit(x, y, z, v)) n++; } }
+    const n = this.region(x0, y0, z0, x0 + b - 1, y0 + b - 1, z0 + b - 1, (x, y, z, w) => (!w || pal.mat[w] === M_WATER ? v : undefined));
     this.commit();
     if (n) sfx(pal.mat[v] === M_WATER ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
   }
-  explode(x, y, z, r = 32) {
-    const cols = [];
-    this.sphere(x, y, z, r, (X, Y, Z, d) => {
-      if (d > 0.7 && hash01(X, Y, Z) < 0.35) return;
-      const v = this.lod.ray.get(X, Y, Z); if (!v || (v === B.tmavykamen && Y * VS < 0.5)) return;
-      if (this.edit(X, Y, Z, 0) && hash01(Z, X, Y) < 0.0015) cols.push([X, Y, Z, hexOf(v)]);
+  // výbuch: koule o poloměru r voxelů; okraj je roztřepený po 4cm blocích (hash buňky), úlomky z náhodného vzorku
+  explode(x, y, z, r = 70) {
+    const cols = [], R2 = r * r, floorV = Math.ceil(0.5 / VS), g = 4;
+    this.region(x - r, y - r, z - r, x + r, y + r, z + r, (X, Y, Z, v) => {
+      if (!v) return; const dx = X - x, dy = Y - y, dz = Z - z, d = (dx * dx + dy * dy + dz * dz) / R2; if (d > 1) return;
+      if (d > 0.7 && hash01(Math.floor(X / g), Math.floor(Y / g), Math.floor(Z / g)) < 0.35) return;
+      if (v === B.tmavykamen && Y < floorV) return;
+      if (cols.length < 40 && hash01(Z, X, Y) < 0.00002) cols.push([X, Y, Z, hexOf(v)]);
+      return 0;
     });
     this.commit();
     this.dirtySave = true;
@@ -131,14 +145,15 @@ export class WorldMode {
   }
   stamp(h, m) {
     const k = Math.max(1, Math.round((m.vs || VS) / VS));
-    const [sx, sy, sz] = rotatedSize(m, this.rot).map((q) => q * k);
+    const [rx, ry, rz] = rotatedSize(m, this.rot), sx = rx * k, sy = ry * k, sz = rz * k;
     const ox = h.x + h.nx - Math.floor(sx / 2), oy = h.y + (h.ny > 0 ? 1 : h.ny < 0 ? -sy : 0), oz = h.z + h.nz - Math.floor(sz / 2);
-    let n = 0;
-    for (const [x, y, z, v] of modelVoxels(m, this.rot)) for (let c = 0; c < k; c++) for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) if (this.edit(ox + x * k + a, oy + y * k + b, oz + z * k + c, v)) n++;
+    const grid = new Uint16Array(rx * ry * rz);
+    for (const [x, y, z, v] of modelVoxels(m, this.rot)) grid[x + y * rx + z * rx * ry] = v;
+    const n = this.region(ox, oy, oz, ox + sx - 1, oy + sy - 1, oz + sz - 1, (x, y, z) => { const v = grid[Math.floor((x - ox) / k) + Math.floor((y - oy) / k) * rx + Math.floor((z - oz) / k) * rx * ry]; return v || undefined; });
     this.commit();
     sfx('ui.save', null, { vol: 0.6 });
     this.parts.burst((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS, 40, 0x9fe8ff, 4, 1.2, 0.06, 0.2);
-    this.app.toast(`Postaveno: ${m.name} (${n} voxelů)`);
+    this.app.toast(`Postaveno: ${m.name} (${n} voxelů po ${Math.round(k * VS * 100)} cm³)`);
   }
   ghostBox(h, m) {
     const k = Math.max(1, Math.round((m.vs || VS) / VS));
@@ -183,8 +198,8 @@ export class WorldMode {
       for (let i = 0; i < 9; i++) if (hit('Digit' + (i + 1))) this.sel = i;
       if (IN.wheel) this.sel = (this.sel + IN.wheel + 9) % 9;
       if (hit('KeyR')) { this.rot = (this.rot + 1) % 4; }
-      if (hit('BracketRight') || hit('Equal')) { this.brush = Math.min(24, this.brush + 1); this.block = this.brush; this.app.toast(`Štětec a kostka: ${(this.brush * VS * 100).toFixed(0)} cm`); }
-      if (hit('BracketLeft') || hit('Minus')) { this.brush = Math.max(1, this.brush - 1); this.block = this.brush; this.app.toast(`Štětec a kostka: ${(this.brush * VS * 100).toFixed(0)} cm`); }
+      if (hit('BracketRight') || hit('Equal')) { this.sizeStep(1); }
+      if (hit('BracketLeft') || hit('Minus')) { this.sizeStep(-1); }
       if (hit('KeyT')) { this.sky.speed = this.sky.speed === 1 ? 60 : 1; this.app.toast(this.sky.speed > 1 ? 'Čas zrychlen 60×' : 'Čas normálně'); }
       if (hit('KeyN')) { pl.noclip = !pl.noclip; this.app.toast(pl.noclip ? 'Průchod zdmi zapnut' : 'Průchod zdmi vypnut'); }
     }
@@ -203,7 +218,7 @@ export class WorldMode {
     this.ghost.visible = false;
     if (h) {
       if (it.k === 'block') { const b = this.block, x0 = Math.floor((h.x + h.nx) / b) * b, y0 = Math.floor((h.y + h.ny) / b) * b, z0 = Math.floor((h.z + h.nz) / b) * b; this.hl.scale.setScalar(b); this.hl.position.set((x0 + b / 2) * VS, (y0 + b / 2) * VS, (z0 + b / 2) * VS); }
-      else { this.hl.scale.setScalar(this.brush); this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS); }
+      else { this.hl.scale.setScalar(this.brush * 2 + 1); this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS); }
     }
     if (h && it.k === 'model') {
       const m = LIB.list.find((q) => q.id === it.id);
@@ -219,8 +234,8 @@ export class WorldMode {
       if (IN.mouse[2] && this.placeT <= 0) {
         this.placeT = IN.clicked[2] ? 0.25 : 0.2;
         if (it.k === 'block') this.place(h, it.v);
-        else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 32);
-        else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 3; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
+        else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 70);
+        else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 4; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
         else if (it.k === 'model' && IN.clicked[2]) {
           const m = LIB.list.find((q) => q.id === it.id);
           if (m) this.stamp(h, m); else this.app.toast('Ve slotu není model. Otevři inventář (E) a vyber model z Dílny.');
@@ -268,7 +283,7 @@ export class WorldMode {
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
     const p = this.player;
-    await store.put('worlds', this.id, { v: 3, pal: palCustomList(), type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
+    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
   }
   async load() {
     const s = await store.get('worlds', this.id);
@@ -281,6 +296,7 @@ export class WorldMode {
       c.state = 2; c.edited = true; c.ver++;
       this.world.edits.set(c.key, c); this.world.chunks.delete(c.key);   // vrátí se při streamování
     }
+    this.lod.patchLoad(s.patch, remap);
     if (s.player) { const [x, y, z, yaw, pitch, fly] = s.player; this.player.p.set(x, y, z); this.player.yaw = yaw; this.player.pitch = pitch; this.player.fly = !!fly; this.loadedPlayer = true; }
     if (s.t != null) this.sky.t = s.t;
     if (s.slots) this.slots = s.slots;

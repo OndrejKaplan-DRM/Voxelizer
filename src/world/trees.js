@@ -108,7 +108,7 @@ export function rasterTree(T, s, vx0, vy0, vz0, vx1, vy1, vz1, put, seed = 0) {
 }
 
 // pohodlná funkce pro Dílnu: strom do voxelů velikosti s s patou ve voxelu (cx,cy,cz)
-export function growTree(put, cx, cy, cz, species, seed, variety = 0.35, s = 0.05) {
+export function growTree(put, cx, cy, cz, species, seed, variety = 0.35, s = 0.01) {
   const T = treePrims((cx + 0.5) * s, cy * s, (cz + 0.5) * s, species, seed, variety);
   const [x1, y1, z1, x2, y2, z2] = T.box;
   rasterTree(T, s, Math.floor(x1 / s), Math.floor(y1 / s), Math.floor(z1 / s), Math.ceil(x2 / s) + 1, Math.ceil(y2 / s) + 1, Math.ceil(z2 / s) + 1, put, seed);

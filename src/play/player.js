@@ -1,6 +1,6 @@
 // Hráč: chůze, běh, skok, krčení, plavání, létání. AABB fyzika se substepy a automatickým vyšlápnutím o 1 voxel.
 import * as THREE from 'three';
-import { VS } from '../core/const.js';
+import { PS } from './physics.js';
 import { moveAxis, boxHits, waterAt } from './physics.js';
 
 export const P = {
@@ -73,7 +73,7 @@ export class Player {
     // pohyb se substepy
     const wasGround = this.ground;
     const dx = this.v.x * dt, dy = this.v.y * dt, dz = this.v.z * dt;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / (VS * 0.8)));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / (PS * 0.8)));
     this.ground = false;
     let hitX = false, hitZ = false;
     for (let i = 0; i < n; i++) {
@@ -137,8 +137,11 @@ export class Player {
   // bezpečné umístění nad terén v daném sloupci
   spawnAt(x, z) {
     const W = this.world;
+    // nejdřív hrubě po 0,5 m (jen sloupec pod středem), pak jemně po buňkách
     let y = 140;
-    for (; y > -5; y -= VS) if (boxHits(W, x - this.hw, y - VS, z - this.hw, x + this.hw, y, z + this.hw)) break;
+    for (; y > -5; y -= 0.5) if (boxHits(W, x - 0.01, y - 0.5, z - 0.01, x + 0.01, y, z + 0.01)) break;
+    y += 2.5;
+    for (; y > -5; y -= PS) if (boxHits(W, x - this.hw, y - PS, z - this.hw, x + this.hw, y, z + this.hw)) break;
     this.p.set(x, y + 0.01, z); this.v.set(0, 0, 0);
   }
 }

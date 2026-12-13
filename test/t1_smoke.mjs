@@ -47,16 +47,16 @@ R.dig = await page.evaluate(() => {
   const v = window.__vox, w = v.app.world;
   w.player.pitch = -1.2; w.player.applyCamera(w.camera, 0.016);
   const h = w.target(); if (!h) return 'bez cíle';
-  const before = w.world.get(h.x, h.y, h.z); w.dig(h); const after = w.world.get(h.x, h.y, h.z);
+  const before = w.lod.ray.get(h.x, h.y, h.z); w.dig(h); const after = w.lod.ray.get(h.x, h.y, h.z);
   const h2 = w.target(); w.place(h2, v.B.cihla);
-  return { before, after, placed: w.world.get(h2.x + h2.nx, h2.y + h2.ny, h2.z + h2.nz) === v.B.cihla };
+  return { before, after, placed: w.lod.ray.get(h2.x + h2.nx, h2.y + h2.ny, h2.z + h2.nz) === v.B.cihla };
 });
 R.explode = await page.evaluate(() => {
   const v = window.__vox, w = v.app.world, p = w.player.p;
-  const VS = 0.05, x = Math.floor(p.x / VS) + 60, z = Math.floor(p.z / VS), y = Math.floor(p.y / VS) - 10;
-  const cnt = () => { let n = 0; for (let dz = -20; dz <= 20; dz++) for (let dy = -20; dy <= 20; dy++) for (let dx = -20; dx <= 20; dx++) if (w.world.get(x + dx, y + dy, z + dz)) n++; return n; };
-  const n0 = cnt(); w.explode(x, y, z, 24); const n1 = cnt();
-  return { before: n0, after: n1, parts: w.parts.n };
+  const VS = 0.01, x = Math.floor(p.x / VS) + 300, z = Math.floor(p.z / VS), y = Math.floor(p.y / VS) - 50;
+  const cnt = () => { let n = 0; for (let dz = -60; dz <= 60; dz += 3) for (let dy = -60; dy <= 60; dy += 3) for (let dx = -60; dx <= 60; dx += 3) if (w.lod.ray.get(x + dx, y + dy, z + dz)) n++; return n; };
+  const n0 = cnt(); const te = performance.now(); w.explode(x, y, z, 70); var ms = performance.now() - te; const n1 = cnt();
+  return { before: n0, after: n1, parts: w.parts.n, ms: Math.round(ms) };
 });
 for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__vox.step(1 / 30, 1)); await page.waitForTimeout(50); }
 await snap(page, 'test/out/world_explode.png');

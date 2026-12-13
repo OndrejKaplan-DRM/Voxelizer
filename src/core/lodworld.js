@@ -1,9 +1,10 @@
-// Svět s úrovněmi detailu: levels[L] = VoxelWorld s voxelem VS·2^L. Úpravy se dělají v L0 a podvzorkují se do L1..L5.
-import { CS, CS2, CS3, LEVELS, lvlSize, ckey, M_WATER, isSolidType } from './const.js';
+// Svět s úrovněmi detailu: levels[L] = VoxelWorld s voxelem VS·2^L. Úpravy se dělají v L0 a postupně podvzorkují do všech
+// hrubších úrovní (L z L−1, většina z 8 buněk). Změněné buňky hrubších úrovní se drží jako „záplaty“, aby se po
+// přegenerování vzdáleného chunku vrátily (a ukládají se se světem).
+import { CS, CS2, CS3, LEVELS, PHYS_L, lvlSize, ckey, M_WATER, isSolidType } from './const.js';
 import { VoxelWorld } from './world.js';
 import { pal } from './palette.js';
 
-export const OVERLAY_MAX = 5;   // nad touto úrovní pokrývá buňka víc chunků L0 → úpravy se do ní nepromítají
 
 export class LodWorld {
   constructor({ yMin, yMax, below }) {
@@ -20,6 +21,9 @@ export class LodWorld {
     }
     this.levels[LEVELS - 1].isWater = (v) => pal.mat[v] === M_WATER;
     this.yMin = yMin; this.yMax = yMax;
+    this.patch = []; for (let L = 0; L < LEVELS; L++) this.patch.push(new Map());   // L → ckey → Map(index → hodnota)
+    this._cc = new Array(LEVELS).fill(null);
+    this.box = null;   // obálka neprojevených úprav v L0 [x0,y0,z0,x1,y1,z1]
   }
   get edits() { return this.L0.edits; }
   // adaptér pro paprsek: hodnota v L0 souřadnicích z nejjemnější načtené úrovně
@@ -36,6 +40,21 @@ export class LodWorld {
     }
     return -1;
   }
+  // kolizní vzorek v souřadnicích úrovně PHYS_L
+  // (když jemná úroveň v místě není načtená, ale je tam upravený chunk L0, vezme se z něj – úpravy pak platí i daleko od kamery)
+  sampleP(x, y, z) {
+    const v = this.cell(PHYS_L, x, y, z); if (v >= 0) return v;
+    if (this.L0.edits.size) {
+      const s = 1 << PHYS_L, X = x * s, Y = y * s, Z = z * s;
+      const e = this.L0.edits.get(ckey(Math.floor(X / CS), Math.floor(Y / CS), Math.floor(Z / CS)));
+      if (e && e.data) {
+        const bx = X - e.cx * CS, by = Y - e.cy * CS, bz = Z - e.cz * CS; let best = 0, n = 0;
+        for (let k = 0; k < s; k++) for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const q = e.data[(bx + i) + (by + j) * CS + (bz + k) * CS2]; if (q && pal.mat[q] !== M_WATER) { n++; best = q; } else if (q && !best) best = q; }
+        return n * 2 >= s * s * s ? best : (best && pal.mat[best] === M_WATER ? best : 0);
+      }
+    }
+    return this.sampleFrom(PHYS_L + 1, x >> 1, y >> 1, z >> 1);
+  }
   // hodnota z úrovně L (souřadnice úrovně L) nebo hrubší; -1 = nic
   sampleFrom(L, x, y, z) {
     for (; L < LEVELS; L++) {
@@ -48,71 +67,103 @@ export class LodWorld {
     }
     return -1;
   }
-  // úprava v L0 + promítnutí do hrubších úrovní (jen do načtených chunků)
-  set0(x, y, z, v) {
-    // nenačtený chunk L0 se nejdřív vygeneruje synchronně (jinak by úprava vznikla ve „vzduchu“)
-    if (this.gen) {
-      const cx = Math.floor(x / CS), cy = Math.floor(y / CS), cz = Math.floor(z / CS);
-      if (cy >= this.L0.cyMin && cy <= this.L0.cyMax) {
-        const c = this.L0.ensure(cx, cy, cz);
-        if (c.state !== 2) { const g = this.gen(0, cx, cy, cz); c.data = g.data || null; c.uni = g.uni || 0; c.state = 2; c.ver++; c.edited = true; this.L0.edits.set(c.key, c); }
-      }
+  // chunk L0 připravený k zápisu (nenačtený se vygeneruje synchronně, jinak by úprava vznikla ve „vzduchu“)
+  chunk0(cx, cy, cz) {
+    const W = this.L0; if (cy < W.cyMin || cy > W.cyMax) return null;
+    const c = W.ensure(cx, cy, cz);
+    if (c.state !== 2) {
+      if (!this.gen) return null;
+      const g = this.gen(0, cx, cy, cz); c.data = g.data || null; c.uni = g.uni || 0; c.state = 2; c.ver++;
     }
-    if (!this.L0.set(x, y, z, v)) return false;
-    (this._pend || (this._pend = new Set())).add(`${x >> 1},${y >> 1},${z >> 1}`);
-    return true;
+    return c;
   }
-  // po dávce úprav: přepočítat dotčené buňky L1..L5
-  flush() {
-    if (!this._pend || !this._pend.size) return;
-    let cells = this._pend; this._pend = null;
-    for (let L = 1; L <= OVERLAY_MAX; L++) {
-      const next = new Set(), W = this.levels[L];
-      for (const k of cells) {
-        const [X, Y, Z] = k.split(',').map(Number);
-        const v = this.down(L, X, Y, Z);
-        if (v >= 0) {
-          const c = W.chunk(Math.floor(X / CS), Math.floor(Y / CS), Math.floor(Z / CS));
-          if (c && c.state === 2) W.set(X, Y, Z, v);
-        }
-        next.add(`${X >> 1},${Y >> 1},${Z >> 1}`);
+  grow(x0, y0, z0, x1, y1, z1) {
+    const b = this.box;
+    if (!b) this.box = [x0, y0, z0, x1, y1, z1];
+    else { b[0] = Math.min(b[0], x0); b[1] = Math.min(b[1], y0); b[2] = Math.min(b[2], z0); b[3] = Math.max(b[3], x1); b[4] = Math.max(b[4], y1); b[5] = Math.max(b[5], z1); }
+  }
+  // hromadná úprava kvádru L0 [x0..x1] (včetně): fn(x,y,z,stará) → nová hodnota, nebo undefined = beze změny.
+  // Zapisuje přímo do polí chunků; vrací { n, touched:Set chunků L0 }.
+  region(x0, y0, z0, x1, y1, z1, fn) {
+    const W = this.L0, touched = new Set(); let n = 0;
+    const c0x = Math.floor(x0 / CS), c1x = Math.floor(x1 / CS), c0y = Math.floor(y0 / CS), c1y = Math.floor(y1 / CS), c0z = Math.floor(z0 / CS), c1z = Math.floor(z1 / CS);
+    for (let cz = c0z; cz <= c1z; cz++) for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
+      const c = this.chunk0(cx, cy, cz); if (!c) continue;
+      const bx = cx * CS, by = cy * CS, bz = cz * CS;
+      const ax = Math.max(x0, bx) - bx, ex = Math.min(x1, bx + CS - 1) - bx, ay = Math.max(y0, by) - by, ey = Math.min(y1, by + CS - 1) - by, az = Math.max(z0, bz) - bz, ez = Math.min(z1, bz + CS - 1) - bz;
+      let d = c.data, m = 0;
+      for (let z = az; z <= ez; z++) for (let y = ay; y <= ey; y++) for (let x = ax; x <= ex; x++) {
+        const i = x + y * CS + z * CS2, old = d ? d[i] : c.uni;
+        const v = fn(bx + x, by + y, bz + z, old);
+        if (v === undefined || v === old) continue;
+        if (!d) { d = c.data = new Uint16Array(CS3); if (c.uni) d.fill(c.uni); }
+        d[i] = v; m++;
       }
-      cells = next;
+      if (!m) continue;
+      n += m; c.ver++; c.edited = true; W.edits.set(c.key, c); touched.add(c); W.dirty(c);
+      // sousedé na hranách
+      if (ax === 0) W.dirtyAt(cx - 1, cy, cz); if (ex === CS - 1) W.dirtyAt(cx + 1, cy, cz);
+      if (ay === 0) W.dirtyAt(cx, cy - 1, cz); if (ey === CS - 1) W.dirtyAt(cx, cy + 1, cz);
+      if (az === 0) W.dirtyAt(cx, cy, cz - 1); if (ez === CS - 1) W.dirtyAt(cx, cy, cz + 1);
     }
+    if (n) this.grow(x0, y0, z0, x1, y1, z1);
+    return { n, touched };
   }
-  // zástupná hodnota buňky úrovně L z dat L0 (většina pevných / voda / vzduch); -1 = L0 data nejsou
-  down(L, X, Y, Z) {
-    const n = 1 << L, x0 = X << L, y0 = Y << L, z0 = Z << L;
-    const W = this.L0, c = W.chunk(Math.floor(x0 / CS), Math.floor(y0 / CS), Math.floor(z0 / CS));
+  set0(x, y, z, v) { return this.region(x, y, z, x, y, z, () => v).n > 0; }
+  // hodnota buňky úrovně L (souřadnice L) z načtených dat úrovně L; -1 = nenačteno
+  cell(L, X, Y, Z) {
+    const W = this.levels[L], cy = Math.floor(Y / CS);
+    if (cy < W.cyMin) return W.below; if (cy > W.cyMax) return 0;
+    const cx = Math.floor(X / CS), cz = Math.floor(Z / CS);
+    let c = this._cc[L];
+    if (!c || c.cx !== cx || c.cy !== cy || c.cz !== cz || c.dead) { c = W.chunks.get(ckey(cx, cy, cz)); this._cc[L] = c; }
     if (!c || c.state !== 2) return -1;
-    if (!c.data) return c.uni;
-    const st = Math.max(1, n >> 3);             // u velkých buněk vzorkovat po krocích
-    let solid = 0, water = 0, tot = 0; const hist = new Map();
-    const bx = x0 - c.cx * CS, by = y0 - c.cy * CS, bz = z0 - c.cz * CS;
-    for (let k = 0; k < n; k += st) for (let j = 0; j < n; j += st) for (let i = 0; i < n; i += st) {
-      const v = c.data[(bx + i) + (by + j) * CS + (bz + k) * CS2]; tot++;
+    return c.data ? c.data[(X - cx * CS) + (Y - cy * CS) * CS + (Z - cz * CS) * CS2] : c.uni;
+  }
+  // po dávce úprav: přepočítat obálku úprav postupně ve všech hrubších úrovních (L z L−1)
+  flush() {
+    const b = this.box; if (!b) return; this.box = null;
+    let [x0, y0, z0, x1, y1, z1] = b;
+    for (let L = 1; L < LEVELS; L++) {
+      x0 >>= 1; y0 >>= 1; z0 >>= 1; x1 >>= 1; y1 >>= 1; z1 >>= 1;
+      const W = this.levels[L], P = this.patch[L];
+      for (let Z = z0; Z <= z1; Z++) for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
+        const v = this.down(L, X, Y, Z); if (v < 0) continue;
+        const cx = Math.floor(X / CS), cy = Math.floor(Y / CS), cz = Math.floor(Z / CS);
+        const c = W.chunk(cx, cy, cz);
+        const i = (X - cx * CS) + (Y - cy * CS) * CS + (Z - cz * CS) * CS2;
+        if (c && c.state === 2) { const old = c.data ? c.data[i] : c.uni; if (old === v) continue; W.set(X, Y, Z, v, true); c.edited = false; W.edits.delete(c.key); }
+        let m = P.get(ckey(cx, cy, cz)); if (!m) P.set(ckey(cx, cy, cz), m = new Map());
+        m.set(i, v);
+      }
+    }
+  }
+  // zástupná hodnota buňky úrovně L z 8 buněk úrovně L−1 (většina pevných / voda / vzduch); -1 = data nejsou
+  down(L, X, Y, Z) {
+    let solid = 0, water = 0, best = 0, bn = 0; const seen = [];
+    for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      const v = this.cell(L - 1, X * 2 + i, Y * 2 + j, Z * 2 + k);
+      if (v < 0) return -1;
       if (!v) continue;
       if (pal.mat[v] === M_WATER) { water++; continue; }
-      solid++; hist.set(v, (hist.get(v) || 0) + 1);
+      solid++; let f = 0; for (const s of seen) if (s[0] === v) { s[1]++; f = s[1]; break; } if (!f) { seen.push([v, 1]); f = 1; }
+      if (f > bn) { bn = f; best = v; }
     }
-    if (solid * 2 >= tot) { let best = 0, bn = -1; for (const [v, m] of hist) if (m > bn) { bn = m; best = v; } return best; }
-    if ((solid + water) * 2 >= tot && water) return waterOf();
+    if (solid >= 4) return best;
+    if (solid + water >= 4 && water) return waterOf();
     return 0;
   }
-  // po vygenerování hrubého chunku: promítnout do něj úpravy z L0
+  // po vygenerování chunku úrovně L ≥ 1: vrátit do něj záplaty úprav
   overlay(c) {
-    const L = c.L; if (L === 0 || L > OVERLAY_MAX || !this.L0.edits.size) return;
-    const W = this.levels[L], s = 1 << L;
-    const x0 = c.cx * CS * s, x1 = x0 + CS * s, y0 = c.cy * CS * s, y1 = y0 + CS * s, z0 = c.cz * CS * s, z1 = z0 + CS * s;
-    for (const e of this.L0.edits.values()) {
-      const ex = e.cx * CS, ey = e.cy * CS, ez = e.cz * CS;
-      if (ex >= x1 || ex + CS <= x0 || ey >= y1 || ey + CS <= y0 || ez >= z1 || ez + CS <= z0) continue;
-      const m = CS >> L;   // buněk na osu z jednoho chunku L0
-      for (let k = 0; k < m; k++) for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-        const X = (ex >> L) + i, Y = (ey >> L) + j, Z = (ez >> L) + k;
-        const v = this.down(L, X, Y, Z); if (v >= 0) W.set(X, Y, Z, v, false);
-      }
-    }
+    if (c.L === 0) return;
+    const m = this.patch[c.L].get(c.key); if (!m) return;
+    if (!c.data) { c.data = new Uint16Array(CS3); if (c.uni) c.data.fill(c.uni); }
+    for (const [i, v] of m) c.data[i] = v;
+  }
+  // uložení / obnova záplat: [[L, key, [index*65536+hodnota, …]], …]
+  patchList() { const out = []; for (let L = 1; L < LEVELS; L++) for (const [k, m] of this.patch[L]) { const a = []; for (const [i, v] of m) a.push(i * 65536 + v); out.push([L, k, a]); } return out; }
+  patchLoad(list, remap) {
+    for (const [L, k, a] of list || []) { if (!this.patch[L]) continue; const m = new Map(); for (const q of a) { let v = q % 65536; if (remap && v < remap.length) v = remap[v]; m.set(Math.floor(q / 65536), v); } this.patch[L].set(k, m); }
   }
 }
 let _w = 0;

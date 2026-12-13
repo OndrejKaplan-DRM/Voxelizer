@@ -1,4 +1,4 @@
-# Stav – 2026-12-13 (verze 0.2.0, etapa 1.5)
+# Stav – 2026-12-13 (verze 0.3.0, etapa 1.6)
 
 Hotovo:
 - Jádro: chunky 32³, paleta 4 096 barev (32 materiálů světa + 240 barev editoru + vlastní), greedy meshing s per-vertex AO a volbou úhlopříčky, 3 workery (Blob), záložní běh na hlavním vlákně, streamování s prioritou podle vzdálenosti a pohledu, omezené nahrávání na GPU (3 meshe/snímek), okamžitý přemesh po kopání.
@@ -29,6 +29,13 @@ Další etapa (E2): sourozenci (mřížka variant, posuvník variabilita), auto,
   - Dílna 128³, kamera src/editor/camctl.js: šipky/WASD volná rotace i přes póly, Q/E náklon, kolečko ke kurzoru, pravé tažení otáčí, pravé klepnutí = opak nástroje, dvojklik = zaměřit, Home = výchozí. Zkratky: mazat X, hůlka G, posun výběru Shift+šipky. Stromy v Dílně se měřítkem voxelu (m.vs) vejdou do mřížky.
   - Měření (sandbox, swiftshader): 1 600–1 800 uzlů, ~1,0 M quadů celkem, v záběru 150–180 volání kreslení a 0,7–1,6 M trojúhelníků (rozpočet 1,5 M – na hraně u kopců), gen ~4 ms, mesh ~1,7 ms.
   - Testy t1, t2 (v metrech), t3_dilna: OK.
-  - Čeká se na Ondrovu volbu velikosti voxelu (1 cm všude / 2,5 cm / 1 cm jen Dílna).
+- 0.3.0 (E1.6): Ondra zvolil voxel 1 cm všude.
+  - VS 0,01, 10 úrovní (1 cm … 5,12 m), chunk L0 = 32 cm, L0 sahá ~1 m od kamery (q 1,5).
+  - Moře 20,48 m a plocha 10,24 m (násobky 5,12 m). Stébla trávy 2 cm vysoká 3–12 cm do úrovně 4 cm (~4 m).
+  - Úpravy: LodWorld.region (hromadný zápis do polí chunků), flush promítá obálku úprav do všech úrovní (L z L−1, většina z 8), změny hrubších úrovní drží „záplaty“ (patch[L], ukládají se, save v4).
+  - Kolize v úrovni PHYS_L = 1 (2 cm); mimo načtenou L1 se čte z upravených chunků L0. 1cm tenké věci hráč projde.
+  - Štětec a kostka po krocích 1–50 cm ([ ] / − =), výbuch poloměr 0,7 m (~370 ms v sandboxu, na T460 odhad podobný – zvážit worker).
+  - Měření: ~1 970 uzlů, ~1,03 M quadů, v záběru 161–165 volání kreslení, 0,66–1,52 M trojúhelníků. Spawn v testu ~43 s (swiftshader, harness s pauzami), skutečný čas neměřen.
+  - Testy t1, t2, t3 OK.
 
 Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91b599-4b2b-4f60-9d98-6f3858fce43e, soubory index.html + app.js); větev gh-pages = obsah dist/ (Pages musí zapnout Ondra v Settings → Pages, API je přes proxy blokované).

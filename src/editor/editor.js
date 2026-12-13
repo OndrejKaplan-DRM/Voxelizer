@@ -21,7 +21,7 @@ export class Editor {
     this.app = app; this.N = N; this.H = N;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x353c47);
-    this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 500);
+    this.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 500);
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
     this.group = new THREE.Group(); this.scene.add(this.group);
     this.newModel(N);
@@ -60,7 +60,7 @@ export class Editor {
   }
   newModel(N = this.N) {
     if (this.world) for (const c of this.world.chunks.values()) this.drop(c);
-    this.N = N; this.vs = 0.05;
+    this.N = N; this.vs = VS;
     this.world = new VoxelWorld({ cyMin: 0, cyMax: Math.ceil(N / CS) - 1, below: 0, sideAir: true });
     for (let cz = 0; cz < Math.ceil(N / CS); cz++) for (let cy = 0; cy < Math.ceil(N / CS); cy++) for (let cx = 0; cx < Math.ceil(N / CS); cx++) { const c = this.world.ensure(cx, cy, cz); c.state = 2; }
     this.dirty = new Set();
@@ -215,7 +215,7 @@ export class Editor {
   async saveToLib(name) {
     const m = modelFromWorld(this.world, this.N, this.N, this.N, name || this.name);
     if (!m) { this.app.toast('Model je prázdný.'); return null; }
-    m.vs = this.vs || 0.05;
+    m.vs = this.vs || VS;
     if (this.libId) m.id = this.libId;
     const id = await libSave(m); this.libId = id; this.name = m.name;
     this.app.toast(`Uloženo do knihovny: ${m.name} (${m.count} voxelů)`); sfx('ui.save', null, {});

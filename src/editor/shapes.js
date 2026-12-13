@@ -1,3 +1,4 @@
+import { VS } from '../core/const.js';
 // Generátory tvarů pro Dílnu. put(x,y,z,v) – souřadnice ve voxelech modelu, (cx,cy,cz) = střed/pata.
 import { B, colorIndex } from '../core/palette.js';
 import { M_GLASS } from '../core/const.js';
@@ -51,7 +52,7 @@ export function runGen(name, p, put, cx, cy, cz, col) {
     // měřítko voxelu tak, aby se strom vešel do mřížky (násobky 5 cm); vrací velikost voxelu modelu
     const N = p._N || 128, vr = (p.variabilita ?? 35) / 100;
     const H = treePrims(0, 0, 0, p.druh, p.seme | 0, vr).H;
-    const vs = Math.max(0.05, Math.ceil(H / (N * 0.85) / 0.05) * 0.05);
+    const vs = Math.max(VS, Math.ceil(H / (N * 0.85) / VS) * VS);
     growTree((x, y, z, v, onlyAir) => put(x, y, z, v, onlyAir), cx, cy, cz, p.druh, p.seme | 0, vr, vs);
     return { vs };
   } else if (name === 'saturn') {

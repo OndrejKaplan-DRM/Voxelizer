@@ -204,7 +204,7 @@ export class UI {
     const S = this.app.settings, box = $('#setBody'); box.innerHTML = '';
     const row = (lbl, inp) => box.append(h('label', { className: 'setrow' }, h('span', {}, lbl), inp));
     const rng = (k, min, max, step, fmt, on) => { const i = h('input', { type: 'range', min, max, step, value: S[k] }); const o = h('b', { textContent: fmt(S[k]) }); i.oninput = () => { S[k] = +i.value; o.textContent = fmt(S[k]); on && on(); this.app.saveSettings(); }; const w = h('span', { className: 'rng' }, i, o); return w; };
-    row('Detail (LOD)', rng('q', 1, 4, 0.25, (v) => `${v} (5 cm do ${(v * 32 * 0.05).toFixed(1)} m)`, () => this.app.applySettings()));
+    row('Detail (LOD)', rng('q', 1, 4, 0.25, (v) => `${v} (1 cm do ${(v * 64 * 0.01).toFixed(2)} m)`, () => this.app.applySettings()));
     row('Rozlišení', rng('scale', 0.4, 1, 0.05, (v) => `${Math.round(v * 100)} %`, () => this.app.applySettings()));
     row('Citlivost myši', rng('sens', 0.3, 3, 0.1, (v) => v.toFixed(1)));
     row('Hlasitost', rng('vol', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`, () => this.app.applySettings()));

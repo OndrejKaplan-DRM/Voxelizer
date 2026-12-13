@@ -1,23 +1,24 @@
 // Kolize AABB s voxelovou mřížkou (rozmítnutí po osách, kontrola jen vrstvy, do které se těleso posouvá) a paprsek DDA.
-// Jednotky: metry; voxel L0 = VS. Svět W musí mít sample(x,y,z) → hodnota, nebo -1 (nenačteno = pevné).
-import { VS, M_WATER, isSolidType } from '../core/const.js';
+// Jednotky: metry; kolize v buňkách PS (úroveň PHYS_L). Svět W musí mít sampleP(x,y,z) → hodnota, nebo -1 (nenačteno = pevné).
+import { VS, PHYS_L, lvlSize, M_WATER, isSolidType } from '../core/const.js';
+export const PS = lvlSize(PHYS_L);   // kolizní buňka (2 cm)
 import { pal } from '../core/palette.js';
 
 const solidV = (v) => v < 0 || (v !== 0 && isSolidType(pal.mat[v]));
-export function solidAt(W, x, y, z) { return solidV(W.sample(Math.floor(x / VS), Math.floor(y / VS), Math.floor(z / VS))); }
-export function waterAt(W, x, y, z) { const v = W.sample(Math.floor(x / VS), Math.floor(y / VS), Math.floor(z / VS)); return v > 0 && pal.mat[v] === M_WATER; }
+export function solidAt(W, x, y, z) { return solidV(W.sampleP(Math.floor(x / PS), Math.floor(y / PS), Math.floor(z / PS))); }
+export function waterAt(W, x, y, z) { const v = W.sampleP(Math.floor(x / PS), Math.floor(y / PS), Math.floor(z / PS)); return v > 0 && pal.mat[v] === M_WATER; }
 export function boxHits(W, x0, y0, z0, x1, y1, z1) {
   const e = 1e-4;
-  const ax = Math.floor((x0 + e) / VS), bx = Math.floor((x1 - e) / VS);
-  const ay = Math.floor((y0 + e) / VS), by = Math.floor((y1 - e) / VS);
-  const az = Math.floor((z0 + e) / VS), bz = Math.floor((z1 - e) / VS);
-  for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) if (solidV(W.sample(x, y, z))) return true;
+  const ax = Math.floor((x0 + e) / PS), bx = Math.floor((x1 - e) / PS);
+  const ay = Math.floor((y0 + e) / PS), by = Math.floor((y1 - e) / PS);
+  const az = Math.floor((z0 + e) / PS), bz = Math.floor((z1 - e) / PS);
+  for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) if (solidV(W.sampleP(x, y, z))) return true;
   return false;
 }
-// posune těleso {p (střed paty), hw, h} o d po ose (|d| < VS); kontroluje jen nově zasaženou vrstvu
+// posune těleso {p (střed paty), hw, h} o d po ose (|d| < PS); kontroluje jen nově zasaženou vrstvu
 export function moveAxis(W, b, axis, d) {
   if (!d) return false;
-  if (Math.abs(d) > VS * 0.9) { const n = Math.ceil(Math.abs(d) / (VS * 0.9)); for (let i = 0; i < n; i++) if (moveAxis(W, b, axis, d / n)) return true; return false; }
+  if (Math.abs(d) > PS * 0.9) { const n = Math.ceil(Math.abs(d) / (PS * 0.9)); for (let i = 0; i < n; i++) if (moveAxis(W, b, axis, d / n)) return true; return false; }
   const p = b.p, k = axis === 0 ? 'x' : axis === 1 ? 'y' : 'z';
   const lo = axis === 1 ? p.y : p[k] - b.hw, hi = axis === 1 ? p.y + b.h : p[k] + b.hw;
   // pás mezi starou a novou hranou
@@ -27,8 +28,8 @@ export function moveAxis(W, b, axis, d) {
   box[axis] = s0; box[axis + 3] = s1;
   if (!boxHits(W, ...box)) { p[k] += d; return false; }
   // zarazit těsně u hrany voxelu
-  if (d > 0) { const lim = Math.floor((hi + d) / VS) * VS; p[k] += Math.max(0, lim - hi - 1e-4); }
-  else { const lim = (Math.floor((lo + d) / VS) + 1) * VS; p[k] -= Math.max(0, lo - lim - 1e-4); }
+  if (d > 0) { const lim = Math.floor((hi + d) / PS) * PS; p[k] += Math.max(0, lim - hi - 1e-4); }
+  else { const lim = (Math.floor((lo + d) / PS) + 1) * PS; p[k] -= Math.max(0, lo - lim - 1e-4); }
   return true;
 }
 

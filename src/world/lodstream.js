@@ -69,7 +69,7 @@ export class LodStreamer {
       this.drop(c); c.r = null; c.quads = 0; this.meshQ.delete(c);
       if (!c.edited) { c.data = null; }
       c.meshVer = -1; if (c.state === 1) c.state = 0;
-      W.chunks.delete(k);
+      W.chunks.delete(k); c.dead = true;
     }
     this.needed = needed; this.stats.needed = needed.size;
   }
