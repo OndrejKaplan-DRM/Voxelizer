@@ -16,3 +16,5 @@ Měření (sandbox, CPU): generování chunku ~2,5 ms, mesh ~2,2 ms; dohled 5 ch
 Neověřeno: skutečné FPS na T460, poslech zvuků, ovládání na touchpadu.
 
 Další etapa (E2): sourozenci (mřížka variant, posuvník variabilita), auto, budova, kouzelná hůlka v Dílně s dalšími operacemi, rotace modelů v Dílně, tekoucí voda.
+
+Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91b599-4b2b-4f60-9d98-6f3858fce43e, soubory index.html + app.js); větev gh-pages = obsah dist/ (Pages musí zapnout Ondra v Settings → Pages, API je přes proxy blokované).
