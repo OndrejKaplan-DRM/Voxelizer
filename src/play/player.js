@@ -6,7 +6,7 @@ import { moveAxis, boxHits, waterAt } from './physics.js';
 export const P = {
   walk: 4.4, run: 7.2, crouch: 1.9, fly: 11, flyRun: 28, swim: 3.2,
   g: 26, jump: 8.0, accG: 50, accA: 14, fric: 14, hw: 0.29, h: 1.78, hc: 1.38, eye: 1.62, eyeC: 1.22,
-  coyote: 0.1, buffer: 0.12, step: VS + 0.02,
+  coyote: 0.1, buffer: 0.12, step: 0.32,
 };
 
 export class Player {
@@ -73,7 +73,7 @@ export class Player {
     // pohyb se substepy
     const wasGround = this.ground;
     const dx = this.v.x * dt, dy = this.v.y * dt, dz = this.v.z * dt;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / (VS * 0.4)));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / (VS * 0.8)));
     this.ground = false;
     let hitX = false, hitZ = false;
     for (let i = 0; i < n; i++) {
@@ -99,7 +99,7 @@ export class Player {
             if (!boxHits(W, this.p.x - this.hw, sy + P.step, this.p.z - this.hw, this.p.x + this.hw, sy + P.step + this.h, this.p.z + this.hw)) {
               this.p.y = sy + P.step;
               if (moveAxis(W, this, ax, d)) { this.p.y = sy; this.p.x = ox; this.p.z = oz; moveAxis(W, this, ax, d); if (ax === 0) hitX = true; else hitZ = true; }
-              else { moveAxis(W, this, 1, -P.step); this.stepUp = (this.stepUp || 0) + 1; this.camLag = (this.camLag || 0) + P.step; }
+              else { moveAxis(W, this, 1, -P.step); this.camLag = (this.camLag || 0) + Math.max(0, this.p.y - sy); }
             } else { this.p.y = sy; moveAxis(W, this, ax, d); if (ax === 0) hitX = true; else hitZ = true; }
           } else { if (ax === 0) hitX = true; else hitZ = true; }
         }
@@ -137,8 +137,8 @@ export class Player {
   // bezpečné umístění nad terén v daném sloupci
   spawnAt(x, z) {
     const W = this.world;
-    let y = 230 * VS;
-    for (; y > 0; y -= VS) if (boxHits(W, x - this.hw, y - VS, z - this.hw, x + this.hw, y, z + this.hw)) break;
+    let y = 140;
+    for (; y > -5; y -= VS) if (boxHits(W, x - this.hw, y - VS, z - this.hw, x + this.hw, y, z + this.hw)) break;
     this.p.set(x, y + 0.01, z); this.v.set(0, 0, 0);
   }
 }

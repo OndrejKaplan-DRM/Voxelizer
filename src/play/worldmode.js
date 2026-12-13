@@ -1,13 +1,16 @@
 // Rozhraní „Svět“: procházení, stavění, kopání, výbuchy, razítko modelů z Dílny, den a noc, ukládání.
 import * as THREE from 'three';
-import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey } from '../core/const.js';
-import { VoxelWorld } from '../core/world.js';
+import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey, ckeyX, ckeyY, ckeyZ } from '../core/const.js';
+import { hash3 } from '../core/noise.js';
+const hash01 = (x, y, z) => hash3(x, y, z, 99);
+import { LodWorld } from '../core/lodworld.js';
 import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
-import { WORLDS } from '../world/gen.js';
-import { Streamer } from '../world/stream.js';
+import { WORLDS, heightAt } from '../world/gen.js';
+import { LodStreamer } from '../world/lodstream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
 import { Sky } from '../render/sky.js';
 import { Particles } from '../render/particles.js';
+import { Post } from '../render/post.js';
 import { Player } from './player.js';
 import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
@@ -21,18 +24,22 @@ const BLOCKS = ['trava', 'hlina', 'kamen', 'pisek', 'prkna', 'kmen', 'listi', 'c
 export const TOOLS = { bomb: { name: 'Výbuch (kouzlo)', icon: '💥' }, wand: { name: 'Hůlka světla', icon: '✨' } };
 
 export class WorldMode {
-  constructor(app, { type = 'krajina', seed = 1234, radius = 5 } = {}) {
+  constructor(app, { type = 'krajina', seed = 1234, q = 1.5 } = {}) {
     this.app = app; this.type = type; this.seed = seed;
     const W = WORLDS[type] || WORLDS.krajina;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 400);
-    this.world = new VoxelWorld({ cyMin: W.cyMin, cyMax: W.cyMax, below: B.tmavykamen, mirrorMissing: true });
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, 1400);
+    this.lod = new LodWorld({ yMin: W.yMin, yMax: W.yMax, below: B.tmavykamen });
+    this.world = this.lod.L0;
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
     this.sky = new Sky(this.scene);
     this.parts = new Particles(this.scene);
-    this.stream = new Streamer({ world: this.world, pool: app.pool, scene: this.scene, matO: this.matO, matT: this.matT, worldType: type, seed, radius });
-    this.player = new Player(this.world);
-    this.player.p.set(W.spawn[0] + 0.25, 140, W.spawn[1] + 0.25);
+    this.post = new Post(); this.post.enabled = app.settings.dof !== false;
+    this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, scene: this.scene, matO: this.matO, matT: this.matT, worldType: type, seed, q });
+    this.player = new Player(this.lod);
+    const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
+    this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
+    this.brush = 5; this.block = 5;      // štětec kopání a velikost stavební kostky (ve voxelech po 5 cm)
     this.spawned = false;
     // zvýraznění cíle
     const hb = new THREE.BoxGeometry(VS * 1.004, VS * 1.004, VS * 1.004);
@@ -48,66 +55,65 @@ export class WorldMode {
     ];
     this.sel = 0; this.rot = 0; this.digT = 0; this.placeT = 0;
     this.shake = 0; this.saveT = 0; this.t = 0;
-    this.lights = [];
+    this.lights = []; this.touched = new Set();
     setListener(() => ({ pos: this.camera.position, right: new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion) }));
     this.load();
   }
-  get id() { return `${this.type}:${this.seed}`; }
-  setRadius(r) { this.stream.radius = r; }
+  get id() { return `v3:${this.type}:${this.seed}`; }
+  setQuality(q) { this.stream.q = q; this.stream.dirtySel = true; }
 
   // --- úpravy světa ---
-  edit(x, y, z, v, sync = true) {
-    if (!this.world.set(x, y, z, v)) return false;
-    if (sync) {
-      const cx = Math.floor(x / CS), cy = Math.floor(y / CS), cz = Math.floor(z / CS);
-      const lx = x - cx * CS, ly = y - cy * CS, lz = z - cz * CS;
-      const list = [[cx, cy, cz]];
-      if (lx === 0) list.push([cx - 1, cy, cz]); if (lx === CS - 1) list.push([cx + 1, cy, cz]);
-      if (ly === 0) list.push([cx, cy - 1, cz]); if (ly === CS - 1) list.push([cx, cy + 1, cz]);
-      if (lz === 0) list.push([cx, cy, cz - 1]); if (lz === CS - 1) list.push([cx, cy, cz + 1]);
-      for (const [a, b, c] of list) this.stream.remeshNow(this.world.chunk(a, b, c));
-    }
+  edit(x, y, z, v) { if (this.lod.set0(x, y, z, v)) { this.touched.add(this.world.chunk(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))); return true; } return false; }
+  // po dávce úprav: okamžitý přemesh dotčených chunků L0 (+ sousedů na hraně) a promítnutí do hrubších úrovní
+  commit() {
+    if (!this.touched.size) return;
+    const set = new Set();
+    for (const c of this.touched) { if (!c) continue; set.add(c); for (const [a, b, e] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) { const n = this.world.chunk(c.cx + a, c.cy + b, c.cz + e); if (n && n.state === 2 && this.stream.meshQ.has(n)) set.add(n); } }
+    for (const c of set) this.stream.remeshNow(c);
+    this.touched.clear();
+    this.lod.flush();
     this.dirtySave = true;
-    return true;
   }
+  sphere(x, y, z, r, fn) { const R2 = r * r; for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const d = dx * dx + dy * dy + dz * dz; if (d <= R2) fn(x + dx, y + dy, z + dz, d / R2); } }
   target() {
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
-    return raycast(this.world, this.camera.position, dir, 7);
+    return raycast(this.world, this.camera.position, dir, 6);
   }
   slotItem() { return this.slots[this.sel]; }
   dig(h) {
-    const v = h.v;
-    if (v === B.tmavykamen && h.y < 2) return;
-    this.edit(h.x, h.y, h.z, 0);
+    const v = h.v, r = this.brush;
+    let n = 0;
+    this.sphere(h.x, h.y, h.z, r * 0.5 + 0.4, (x, y, z) => { const w = this.world.get(x, y, z); if (w && !(w === B.tmavykamen && y * VS < 0.5)) { if (this.edit(x, y, z, 0)) n++; } });
+    this.commit();
+    if (!n) return;
     const c = (h.x + 0.5) * VS, cy = (h.y + 0.5) * VS, cz = (h.z + 0.5) * VS;
-    this.parts.burst(c, cy, cz, 14, hexOf(v), 2.6, 0.7, 0.09);
+    this.parts.burst(c, cy, cz, 8 + Math.min(30, n >> 3), hexOf(v), 2.2, 0.6, 0.03 + r * 0.006);
     const m = pal.mat[v];
-    sfx(m === M_GLASS ? 'glass.break' : (v === B.kmen || v === B.prkna) ? 'debris.wood' : m === M_LEAVES ? 'swipe' : 'debris.stone', { x: c, y: cy, z: cz }, { vol: 0.7 });
+    sfx(m === M_GLASS ? 'glass.break' : (v === B.kmen || v === B.prkna) ? 'debris.wood' : m === M_LEAVES ? 'swipe' : 'debris.stone', { x: c, y: cy, z: cz }, { vol: 0.35 + Math.min(0.5, n / 800) });
   }
   place(h, v) {
-    const x = h.x + h.nx, y = h.y + h.ny, z = h.z + h.nz;
+    const b = this.block;
+    const tx = h.x + h.nx, ty = h.y + h.ny, tz = h.z + h.nz;
+    const x0 = Math.floor(tx / b) * b, y0 = Math.floor(ty / b) * b, z0 = Math.floor(tz / b) * b;
     // nepostavit do hráče
-    const p = this.player.p, isSolid = pal.mat[v] !== M_WATER;
-    if (isSolid) {
-      const bx0 = x * VS, by0 = y * VS, bz0 = z * VS;
-      if (bx0 < p.x + this.player.hw - 0.001 && bx0 + VS > p.x - this.player.hw + 0.001 && by0 < p.y + this.player.h && by0 + VS > p.y && bz0 < p.z + this.player.hw && bz0 + VS > p.z - this.player.hw) return;
-    }
-    if (this.world.get(x, y, z) && pal.mat[this.world.get(x, y, z)] !== M_WATER) return;
-    if (this.edit(x, y, z, v)) sfx(pal.mat[v] === M_WATER ? 'hit.water' : 'crate.hit', { x: x * VS, y: y * VS, z: z * VS }, { vol: 0.45, rate: 1.3 });
+    const p = this.player.p, hw = this.player.hw, isSolid = pal.mat[v] !== M_WATER;
+    if (isSolid && x0 * VS < p.x + hw && (x0 + b) * VS > p.x - hw && y0 * VS < p.y + this.player.h && (y0 + b) * VS > p.y && z0 * VS < p.z + hw && (z0 + b) * VS > p.z - hw) return;
+    let n = 0;
+    for (let z = z0; z < z0 + b; z++) for (let y = y0; y < y0 + b; y++) for (let x = x0; x < x0 + b; x++) { const w = this.world.get(x, y, z); if (!w || pal.mat[w] === M_WATER) { if (this.edit(x, y, z, v)) n++; } }
+    this.commit();
+    if (n) sfx(pal.mat[v] === M_WATER ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
   }
-  explode(x, y, z, r = 5) {
-    const R2 = r * r, cols = [];
-    const touched = new Set();
-    for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      const d = dx * dx + dy * dy * 1.1 + dz * dz; if (d > R2) continue;
-      if (d > R2 * 0.7 && Math.random() < 0.35) continue;
-      const X = x + dx, Y = y + dy, Z = z + dz;
-      const v = this.world.get(X, Y, Z); if (!v || (v === B.tmavykamen && Y < 2)) continue;
-      if (this.world.set(X, Y, Z, 0)) { touched.add(1); if (Math.random() < 0.08) cols.push([X, Y, Z, hexOf(v)]); }
-    }
+  explode(x, y, z, r = 32) {
+    const cols = [];
+    this.sphere(x, y, z, r, (X, Y, Z, d) => {
+      if (d > 0.7 && hash01(X, Y, Z) < 0.35) return;
+      const v = this.world.get(X, Y, Z); if (!v || (v === B.tmavykamen && Y * VS < 0.5)) return;
+      if (this.edit(X, Y, Z, 0) && hash01(Z, X, Y) < 0.0015) cols.push([X, Y, Z, hexOf(v)]);
+    });
+    this.commit();
     this.dirtySave = true;
     const c = new THREE.Vector3((x + 0.5) * VS, (y + 0.5) * VS, (z + 0.5) * VS);
-    for (const [X, Y, Z, hx] of cols) this.parts.burst((X + 0.5) * VS, (Y + 0.5) * VS, (Z + 0.5) * VS, 2, hx, 9, 1.6, 0.16);
+    for (const [X, Y, Z, hx] of cols) this.parts.burst((X + 0.5) * VS, (Y + 0.5) * VS, (Z + 0.5) * VS, 2, hx, 9, 1.6, 0.1);
     for (let i = 0; i < 120; i++) this.parts.spawn(c.x, c.y, c.z, (Math.random() - 0.5) * 16, Math.random() * 9, (Math.random() - 0.5) * 16, 1, 0.55 + Math.random() * 0.3, 0.15, 0.35 + Math.random() * 0.4, 0.22, 0.05);
     for (let i = 0; i < 70; i++) { const g = 0.25 + Math.random() * 0.2; this.parts.spawn(c.x + (Math.random() - 0.5) * 2, c.y, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3, g, g, g, 2.5 + Math.random() * 2, 0.6, -0.04); }
     // rázová vlna
@@ -117,20 +123,26 @@ export class WorldMode {
     flash.position.copy(c); flash.userData.t = 0; flash.userData.flash = true; this.scene.add(flash); this.rings.push(flash);
     // hráč: odhození a otřes
     const dp = this.player.p.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(c); const dist = dp.length();
-    if (dist < r * VS * 4) { const k = 14 / (1 + dist * dist * 0.15); dp.normalize().multiplyScalar(k); this.player.v.add(dp); this.player.v.y += k * 0.3; }
+    if (dist < r * VS * 5) { const k = 14 / (1 + dist * dist * 0.15); dp.normalize().multiplyScalar(k); this.player.v.add(dp); this.player.v.y += k * 0.3; }
     this.shake = Math.max(this.shake, 1.2 / (1 + dist * 0.15));
     sfx(dist > 40 ? 'explo.far' : 'explo.near', c, { vol: 1 });
     if (dist < 30) sfx('explo.debris', c, { vol: 0.7, delay: 0.25 });
   }
   stamp(h, m) {
-    const [sx, sy, sz] = rotatedSize(m, this.rot);
+    const k = Math.max(1, Math.round((m.vs || VS) / VS));
+    const [sx, sy, sz] = rotatedSize(m, this.rot).map((q) => q * k);
     const ox = h.x + h.nx - Math.floor(sx / 2), oy = h.y + (h.ny > 0 ? 1 : h.ny < 0 ? -sy : 0), oz = h.z + h.nz - Math.floor(sz / 2);
     let n = 0;
-    for (const [x, y, z, v] of modelVoxels(m, this.rot)) if (this.world.set(ox + x, oy + y, oz + z, v)) n++;
-    this.dirtySave = true;
+    for (const [x, y, z, v] of modelVoxels(m, this.rot)) for (let c = 0; c < k; c++) for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) if (this.edit(ox + x * k + a, oy + y * k + b, oz + z * k + c, v)) n++;
+    this.commit();
     sfx('ui.save', null, { vol: 0.6 });
-    this.parts.burst((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS, 40, 0x9fe8ff, 4, 1.2, 0.12, 0.2);
+    this.parts.burst((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS, 40, 0x9fe8ff, 4, 1.2, 0.06, 0.2);
     this.app.toast(`Postaveno: ${m.name} (${n} voxelů)`);
+  }
+  ghostBox(h, m) {
+    const k = Math.max(1, Math.round((m.vs || VS) / VS));
+    const [sx, sy, sz] = rotatedSize(m, this.rot).map((q) => q * k);
+    return [h.x + h.nx - Math.floor(sx / 2), h.y + (h.ny > 0 ? 1 : h.ny < 0 ? -sy : 0), h.z + h.nz - Math.floor(sz / 2), sx, sy, sz];
   }
 
   // --- smyčka ---
@@ -139,9 +151,9 @@ export class WorldMode {
     const pl = this.player, ui = this.app.ui;
     // spawn až po načtení okolí
     if (!this.spawned) {
-      this.stream.update(this.camera, 8);
-      this.camera.position.set(pl.p.x, 60, pl.p.z);
-      if (this.stream.readyAround(pl.p.x, 0, pl.p.z, 1)) {
+      pl.applyCamera(this.camera, dt);
+      this.stream.update(this.camera, 12);
+      if (this.stream.readyNear()) {
         if (!this.loadedPlayer) pl.spawnAt(pl.p.x, pl.p.z);
         this.spawned = true; this.app.toast('Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
       }
@@ -170,6 +182,8 @@ export class WorldMode {
       for (let i = 0; i < 9; i++) if (hit('Digit' + (i + 1))) this.sel = i;
       if (IN.wheel) this.sel = (this.sel + IN.wheel + 9) % 9;
       if (hit('KeyR')) { this.rot = (this.rot + 1) % 4; }
+      if (hit('BracketRight') || hit('Equal')) { this.brush = Math.min(24, this.brush + 1); this.block = this.brush; this.app.toast(`Štětec a kostka: ${(this.brush * VS * 100).toFixed(0)} cm`); }
+      if (hit('BracketLeft') || hit('Minus')) { this.brush = Math.max(1, this.brush - 1); this.block = this.brush; this.app.toast(`Štětec a kostka: ${(this.brush * VS * 100).toFixed(0)} cm`); }
       if (hit('KeyT')) { this.sky.speed = this.sky.speed === 1 ? 60 : 1; this.app.toast(this.sky.speed > 1 ? 'Čas zrychlen 60×' : 'Čas normálně'); }
       if (hit('KeyN')) { pl.noclip = !pl.noclip; this.app.toast(pl.noclip ? 'Průchod zdmi zapnut' : 'Průchod zdmi vypnut'); }
     }
@@ -186,12 +200,14 @@ export class WorldMode {
     const it = this.slotItem();
     this.hl.visible = !!h && it.k !== 'model';
     this.ghost.visible = false;
-    if (h) this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS);
+    if (h) {
+      if (it.k === 'block') { const b = this.block, x0 = Math.floor((h.x + h.nx) / b) * b, y0 = Math.floor((h.y + h.ny) / b) * b, z0 = Math.floor((h.z + h.nz) / b) * b; this.hl.scale.setScalar(b); this.hl.position.set((x0 + b / 2) * VS, (y0 + b / 2) * VS, (z0 + b / 2) * VS); }
+      else { this.hl.scale.setScalar(this.brush); this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS); }
+    }
     if (h && it.k === 'model') {
       const m = LIB.list.find((q) => q.id === it.id);
       if (m) {
-        const [sx, sy, sz] = rotatedSize(m, this.rot);
-        const ox = h.x + h.nx - Math.floor(sx / 2), oy = h.y + (h.ny > 0 ? 1 : h.ny < 0 ? -sy : 0), oz = h.z + h.nz - Math.floor(sz / 2);
+        const [ox, oy, oz, sx, sy, sz] = this.ghostBox(h, m);
         this.ghost.visible = true; this.ghost.scale.set(sx * VS, sy * VS, sz * VS);
         this.ghost.position.set((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS);
       }
@@ -202,8 +218,8 @@ export class WorldMode {
       if (IN.mouse[2] && this.placeT <= 0) {
         this.placeT = IN.clicked[2] ? 0.25 : 0.2;
         if (it.k === 'block') this.place(h, it.v);
-        else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 5);
-        else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { this.place(h, B.lampa); this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
+        else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 32);
+        else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 3; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
         else if (it.k === 'model' && IN.clicked[2]) {
           const m = LIB.list.find((q) => q.id === it.id);
           if (m) this.stamp(h, m); else this.app.toast('Ve slotu není model. Otevři inventář (E) a vyber model z Dílny.');
@@ -215,12 +231,12 @@ export class WorldMode {
     this.sky.update(dt, this.camera);
     SHARED.time.value = this.t;
     SHARED.under.value = pl.headWater ? 1 : 0;
-    const far = this.stream.radius * CS * VS;
-    SHARED.fogFar.value = far * 0.97; SHARED.fogNear.value = far * 0.62;
-    this.camera.far = far * 1.6; this.camera.updateProjectionMatrix();
-    const sky = solidAt(this.world, pl.p.x, pl.p.y + 6, pl.p.z) ? 1 : 0;
+    const far = this.stream.range;
+    SHARED.fogFar.value = far * 1.05; SHARED.fogNear.value = 90;
+    this.camera.far = far * 1.3; this.camera.updateProjectionMatrix();
+    const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
     ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
-    this.stream.update(this.camera, 3);
+    this.stream.update(this.camera, 4);
     this.parts.update(dt);
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i]; r.userData.t += dt; const t = r.userData.t;
@@ -234,7 +250,7 @@ export class WorldMode {
   }
   onPlayerEvent(e, x) {
     const p = this.player.p;
-    const under = this.world.get(Math.floor(p.x / VS), Math.floor((p.y - 0.1) / VS), Math.floor(p.z / VS));
+    const under = Math.max(0, this.lod.sample(Math.floor(p.x / VS), Math.floor((p.y - 0.03) / VS), Math.floor(p.z / VS)));
     const m = under ? pal.mat[under] : 0;
     const stepName = this.player.inWater ? 'step.wet' : (under === B.prkna || under === B.kmen) ? 'step.wood' : (under === B.zlato) ? 'step.metal' : (under === B.cihla || under === B.mramor) ? 'step.tile' : 'step.stone';
     const pos = { x: p.x, y: p.y, z: p.z };
@@ -251,14 +267,14 @@ export class WorldMode {
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
     const p = this.player;
-    await store.put('worlds', this.id, { v: 2, pal: palCustomList(), type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
+    await store.put('worlds', this.id, { v: 3, pal: palCustomList(), type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
   }
   async load() {
     const s = await store.get('worlds', this.id);
     if (!s) return;
     const remap = s.v >= 2 ? palRemap(s.pal) : null;
     for (const [k, r] of s.edits || []) {
-      const cx = Math.floor(k / 1048576) - 512, cy = (Math.floor(k / 1024) % 1024) - 512, cz = (k % 1024) - 512;
+      const cx = ckeyX(k), cy = ckeyY(k), cz = ckeyZ(k);
       const c = this.world.ensure(cx, cy, cz); c.data = unrle(r, CS3);
       if (remap) for (let i = 0; i < c.data.length; i++) { const v = c.data[i]; if (v && v < remap.length) c.data[i] = remap[v]; }
       c.state = 2; c.edited = true; c.ver++;
@@ -270,8 +286,8 @@ export class WorldMode {
     this.app.ui && this.app.ui.hotbar();
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
-  render(r) { r.render(this.scene, this.camera); }
-  dispose() { this.save(); this.stream.dispose(); }
-  stats() { return { ...this.stream.stats, parts: this.parts.n, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
+  render(r) { this.post.render(r, this.scene, this.camera); }
+  dispose() { this.save(); this.stream.dispose(); this.post.dispose(); }
+  stats() { return { ...this.stream.stats, brush: this.brush, parts: this.parts.n, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

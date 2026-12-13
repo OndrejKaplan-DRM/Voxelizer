@@ -8,10 +8,10 @@ self.onmessage = (e) => {
   if (m.t === 'pal') { MAT = m.mat; RGB = m.rgb; return; }
   if (m.t === 'gen') {
     const t0 = performance.now();
-    const d = genChunk(m.world, m.seed, m.cx, m.cy, m.cz);
+    const r = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz);
     const ms = performance.now() - t0;
-    if (d) self.postMessage({ t: 'gen', id: m.id, key: m.key, data: d, ms }, [d.buffer]);
-    else self.postMessage({ t: 'gen', id: m.id, key: m.key, data: null, ms });
+    if (r.data) self.postMessage({ t: 'gen', id: m.id, key: m.key, data: r.data, uni: 0, ms }, [r.data.buffer]);
+    else self.postMessage({ t: 'gen', id: m.id, key: m.key, data: null, uni: r.uni, ms });
     return;
   }
   if (m.t === 'mesh') {

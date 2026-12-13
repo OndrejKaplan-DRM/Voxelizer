@@ -35,7 +35,8 @@ void main(){
     w.xz += vec2(sin(time * 1.3 + w.y * 0.7 + w.x * 0.3), cos(time * 1.1 + w.z * 0.5)) * 0.025;
   }
   vW = w.xyz; vN = n;
-  vCell = floor((modelMatrix * vec4(p - n * 0.5, 1.0)).xyz / vs + 0.001);
+  float sc = length(modelMatrix[0].xyz);     // velikost voxelu této úrovně
+  vCell = floor((modelMatrix * vec4(p - n * 0.5, 1.0)).xyz / sc + 0.001) * sc / vs;
   vCol = aCol.rgb / 255.0;
   vAO = float(ao);
   vec4 mv = viewMatrix * w;

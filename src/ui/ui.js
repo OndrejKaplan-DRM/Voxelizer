@@ -196,7 +196,7 @@ export class UI {
     if (d.classList.contains('show')) {
       const r = this.app.renderer.info.render;
       d.textContent = `FPS ${fps.toFixed(0)} · draw ${r.calls} · troj. ${(r.triangles / 1000).toFixed(0)}k · rozlišení ${(this.app.settings.scale * 100).toFixed(0)}%\n` +
-        (stats ? `chunky ${stats.chunks} · quadů ${(stats.quads / 1000).toFixed(1)}k · fronta gen/mesh ${stats.genQ}/${stats.meshQ}\npoloha ${stats.pos.join(', ')} · ${stats.clock}${stats.fly ? ' · létání' : ''}${stats.water ? ' · voda' : ''}\nworkery ${this.app.pool.size}${this.app.pool.fallback ? ' (hlavní vlákno!)' : ''} · gen ${(this.app.pool.stats.genMs / Math.max(1, this.app.pool.stats.gen)).toFixed(1)} ms · mesh ${(this.app.pool.stats.meshMs / Math.max(1, this.app.pool.stats.mesh)).toFixed(1)} ms` : '');
+        (stats ? `uzly ${stats.visible}/${stats.needed} · úrovně ${stats.perL.join('/')} · quadů ${(stats.quads / 1000).toFixed(0)}k · meshů ${stats.drawn} · čeká ${stats.pending}\npoloha ${stats.pos.join(', ')} · ${stats.clock}${stats.fly ? ' · létání' : ''}${stats.water ? ' · voda' : ''}\nworkery ${this.app.pool.size}${this.app.pool.fallback ? ' (hlavní vlákno!)' : ''} · gen ${(this.app.pool.stats.genMs / Math.max(1, this.app.pool.stats.gen)).toFixed(1)} ms · mesh ${(this.app.pool.stats.meshMs / Math.max(1, this.app.pool.stats.mesh)).toFixed(1)} ms` : '');
     }
     $('#fps').textContent = fps.toFixed(0) + ' fps';
   }
@@ -204,12 +204,14 @@ export class UI {
     const S = this.app.settings, box = $('#setBody'); box.innerHTML = '';
     const row = (lbl, inp) => box.append(h('label', { className: 'setrow' }, h('span', {}, lbl), inp));
     const rng = (k, min, max, step, fmt, on) => { const i = h('input', { type: 'range', min, max, step, value: S[k] }); const o = h('b', { textContent: fmt(S[k]) }); i.oninput = () => { S[k] = +i.value; o.textContent = fmt(S[k]); on && on(); this.app.saveSettings(); }; const w = h('span', { className: 'rng' }, i, o); return w; };
-    row('Dohled (chunky)', rng('radius', 2, 10, 1, (v) => `${v} (${(v * 16).toFixed(0)} m)`, () => this.app.applySettings()));
+    row('Detail (LOD)', rng('q', 1, 4, 0.25, (v) => `${v} (5 cm do ${(v * 32 * 0.05).toFixed(1)} m)`, () => this.app.applySettings()));
     row('Rozlišení', rng('scale', 0.4, 1, 0.05, (v) => `${Math.round(v * 100)} %`, () => this.app.applySettings()));
     row('Citlivost myši', rng('sens', 0.3, 3, 0.1, (v) => v.toFixed(1)));
     row('Hlasitost', rng('vol', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`, () => this.app.applySettings()));
     const ac = h('input', { type: 'checkbox', checked: S.auto }); ac.onchange = () => { S.auto = ac.checked; this.app.saveSettings(); };
     row('Automatická kvalita (drží 50+ fps)', ac);
-    box.append(h('div', { className: 'info' }, 'Na T460 doporučuji dohled 4–5 a rozlišení 75–85 %.'));
+    const df = h('input', { type: 'checkbox', checked: S.dof }); df.onchange = () => { S.dof = df.checked; this.app.applySettings(); this.app.saveSettings(); };
+    row('Kamerové rozmazání (blízko < 20 cm, dálka > 100 m)', df);
+    box.append(h('div', { className: 'info' }, 'Na T460 doporučuji detail 1,5 a rozlišení 75–85 %. Detail = jak daleko drží nejjemnější voxely (každá další úroveň je 2× hrubší a 2× dál).'));
   }
 }

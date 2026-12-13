@@ -20,7 +20,7 @@ export function modelFromWorld(W, sx, sy, sz, name = 'model') {
   }
   return { name, sx: w, sy: h, sz: d, cols, data, count, t: Date.now() };
 }
-export function modelToJSON(m) { return { name: m.name, sx: m.sx, sy: m.sy, sz: m.sz, cols: m.cols, rle: rle(m.data), count: m.count, t: m.t, id: m.id }; }
+export function modelToJSON(m) { return { name: m.name, sx: m.sx, sy: m.sy, sz: m.sz, cols: m.cols, rle: rle(m.data), count: m.count, t: m.t, id: m.id, vs: m.vs || 0.05 }; }
 export function modelFromJSON(j) { return { ...j, data: unrle(j.rle, j.sx * j.sy * j.sz) }; }
 
 // rot = 0..3 (po 90° kolem Y); vrací seznam [x,y,z,v] pro zápis

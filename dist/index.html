@@ -85,7 +85,7 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
   <span id="fps"></span>
 </div>
 <div id="edPanel"></div>
-<div id="edHint">Levé tlačítko = nástroj · pravé tažení = otáčet · prostřední = posun · kolečko = přiblížit · Ctrl+Z zpět · Tab = přepnout na Svět</div>
+<div id="edHint">Levé = nástroj · pravé klepnutí = opak nástroje · pravé tažení, šipky, WASD = otáčet (Q/E náklon) · kolečko = přiblížit · dvojklik = zaměřit · Home = výchozí pohled · Tab = Svět</div>
 <div id="hotbar"></div>
 <div id="cross"></div>
 <div id="dbg"></div>
@@ -116,10 +116,12 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 <tr><td>1–9, kolečko</td><td>výběr slotu · E inventář · R otočit model</td></tr>
 <tr><td>T</td><td>zrychlit čas 60× (den a noc) · N průchod zdmi · F3 měření</td></tr>
 <tr><td colspan="2"><b>Dílna</b></td></tr>
-<tr><td>B E P I F W K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
-<tr><td>Výběr</td><td>šipky a PgUp/PgDn posun · R otočit · M zrcadlit · Ctrl+D kopie · Delete smazat · Esc zrušit</td></tr>
+<tr><td>B X P I F G K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
+<tr><td>Výběr</td><td>Shift + šipky a PgUp/PgDn posun · R otočit · M zrcadlit · Ctrl+D kopie · Delete smazat · Esc zrušit</td></tr>
 <tr><td>Ctrl+Z / Ctrl+Y</td><td>zpět / znovu</td></tr>
-<tr><td>Myš</td><td>pravé tažení otáčí, prostřední posouvá, kolečko přibližuje</td></tr>
+<tr><td>Kamera</td><td>šipky nebo WASD otáčí ve všech směrech (i přes póly) · Q/E náklon · +/− nebo PgUp/PgDn přiblížení · Home výchozí pohled</td></tr>
+<tr><td>Myš</td><td>pravé tažení otáčí · prostřední posouvá · kolečko přibližuje k místu pod kurzorem · dvojklik zaměří kameru na voxel (do prázdna = výchozí pohled)</td></tr>
+<tr><td>Pravé klepnutí</td><td>kreslit/mazat → smaže voxel · barvit → nabere barvu · výplň → smaže oblast · hůlka → odebere z výběru · kvádr → zruší rozpracovaný</td></tr>
 <tr><td>Tab</td><td>přepnout Dílna ↔ Svět</td></tr>
 </table></div>
 <script src="app.js"></script>

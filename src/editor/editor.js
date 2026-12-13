@@ -1,7 +1,7 @@
 // Rozhraní „Dílna“: modelování z voxelů. Kreslit, mazat, barvit, kapátko, výplň, kouzelná hůlka (výběr), kvádr,
 // zrcadlení, generátory tvarů, undo/redo, knihovna modelů.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CamCtl } from './camctl.js';
 import { VS, CS, PN3, M_SOLID } from '../core/const.js';
 import { VoxelWorld } from '../core/world.js';
 import { meshChunk } from '../core/mesher.js';
@@ -14,10 +14,10 @@ import { sfx } from '../audio/audio.js';
 import { IN, hit, key } from '../ui/input.js';
 
 export const TOOLS = ['draw', 'erase', 'paint', 'pick', 'fill', 'wand', 'box'];
-export const TOOL_NAMES = { draw: 'Kreslit (B)', erase: 'Mazat (E)', paint: 'Barvit (P)', pick: 'Kapátko (I)', fill: 'Výplň (F)', wand: 'Hůlka – výběr (W)', box: 'Kvádr (K)' };
+export const TOOL_NAMES = { draw: 'Kreslit (B)', erase: 'Mazat (X)', paint: 'Barvit (P)', pick: 'Kapátko (I)', fill: 'Výplň (F)', wand: 'Hůlka – výběr (G)', box: 'Kvádr (K)' };
 
 export class Editor {
-  constructor(app, N = 64) {
+  constructor(app, N = 128) {
     this.app = app; this.N = N; this.H = N;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x353c47);
@@ -41,13 +41,10 @@ export class Editor {
     this.selMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(VS * 1.02, VS * 1.02, VS * 1.02), new THREE.MeshBasicMaterial({ color: 0x40c8ff, transparent: true, opacity: 0.35, depthWrite: false }), this.selMax);
     this.selMesh.count = 0; this.selMesh.frustumCulled = false; this.scene.add(this.selMesh);
     this.sel = new Set();
-    // ovládání kamery: pravé tlačítko otáčí, prostřední posouvá, kolečko přibližuje
-    this.controls = new OrbitControls(this.camera, app.renderer.domElement);
-    this.controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
-    this.controls.enableDamping = true; this.controls.dampingFactor = 0.15;
-    this.controls.target.set(L / 2, L * 0.18, L / 2);
-    this.camera.position.set(L * 0.5 + 15, L * 0.18 + 10, L * 0.5 + 17);
-    this.controls.enabled = false;
+    // kamera: volná rotace (pravé tlačítko táhnout, šipky/WASD, Q/E náklon), kolečko přibližuje k místu pod kurzorem, prostřední posouvá
+    this.controls = new CamCtl(this.camera, app.renderer.domElement);
+    this.controls.set(new THREE.Vector3(L / 2, L * 0.18, L / 2), L * 1.25);
+    this.controls.onRightClick = (e) => this.secondary(e);
     this.tool = 'draw'; this.color = colorIndex(0xe05a3a); this.mirror = [false, false, false];
     this.undoS = []; this.redoS = []; this.op = null;
     this.mouse = new THREE.Vector2(); this.ray = new THREE.Raycaster();
@@ -57,12 +54,14 @@ export class Editor {
     this.onDown = (e) => { if (!this.active || e.button !== 0) return; this.dragging = true; this.lastCell = null; this.beginOp(); this.apply(e, true); };
     this.onMove = (e) => { if (!this.active) return; const r = el.getBoundingClientRect(); this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); if (this.dragging) this.apply(e, false); };
     this.onUp = (e) => { if (e.button !== 0 || !this.dragging) return; this.dragging = false; this.commitOp(); };
+    this.onDbl = (e) => { if (!this.active || e.button !== 0) return; this.focusAt(); };
+    el.addEventListener('dblclick', this.onDbl);
     el.addEventListener('pointerdown', this.onDown); el.addEventListener('pointermove', this.onMove); addEventListener('pointerup', this.onUp);
   }
   newModel(N = this.N) {
     if (this.world) for (const c of this.world.chunks.values()) this.drop(c);
-    this.N = N;
-    this.world = new VoxelWorld({ cyMin: 0, cyMax: Math.ceil(N / CS) - 1, below: 0 });
+    this.N = N; this.vs = 0.05;
+    this.world = new VoxelWorld({ cyMin: 0, cyMax: Math.ceil(N / CS) - 1, below: 0, sideAir: true });
     for (let cz = 0; cz < Math.ceil(N / CS); cz++) for (let cy = 0; cy < Math.ceil(N / CS); cy++) for (let cx = 0; cx < Math.ceil(N / CS); cx++) { const c = this.world.ensure(cx, cy, cz); c.state = 2; }
     this.dirty = new Set();
     this.world.onDirty = (c) => this.dirty.add(c);
@@ -96,8 +95,28 @@ export class Editor {
   }
   beginOp() { this.op = new Map(); }
   commitOp() {
-    if (this.op && this.op.size) { this.undoS.push(this.op); if (this.undoS.length > 200) this.undoS.shift(); this.redoS = []; this.app.ui.editorInfo(); }
+    if (this.op && this.op.size) { this.undoS.push(this.op); if (this.undoS.length > 200) this.undoS.shift(); this.redoS = []; this.app.ui.editorInfo(); this.lastOpT = performance.now(); }
     this.op = null;
+  }
+  // pravé klepnutí: vedlejší akce nástroje (kreslit ↔ mazat, barvit → nabrat barvu, výplň → vymazat oblast, hůlka → odebrat z výběru, kvádr → zrušit)
+  secondary(e) {
+    const h = this.pickRay(); if (!h || h.floor) { if (this.tool === 'box') { this.boxA = null; this.boxPrev.visible = false; } return; }
+    const T = this.tool;
+    this.beginOp();
+    if (T === 'draw' || T === 'erase') { this.setV(h.x, h.y, h.z, 0); sfx('ui.back', null, { vol: 0.2 }); }
+    else if (T === 'paint' || T === 'pick') { this.color = h.v; this.app.ui.editorPalette(); }
+    else if (T === 'fill') this.flood(h.x, h.y, h.z, (x, y, z) => this.setV(x, y, z, 0, false));
+    else if (T === 'wand') { this.flood(h.x, h.y, h.z, (x, y, z) => this.sel.delete(x + y * 4096 + z * 16777216)); this.showSel(); }
+    else if (T === 'box') { this.boxA = null; this.boxPrev.visible = false; }
+    this.commitOp();
+  }
+  // dvojklik: druhé klepnutí se vrátí a kamera se zaměří na voxel pod kurzorem (do prázdna = výchozí pohled)
+  focusAt() {
+    if (['draw', 'erase', 'paint', 'fill'].includes(this.tool) && this.lastOpT && performance.now() - this.lastOpT < 600) this.undo(false);
+    const h = this.pickRay();
+    if (!h) { this.controls.reset(); return; }
+    this.controls.focus(new THREE.Vector3((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS), Math.min(this.controls.dist, 1.5));
+    sfx('ui.move', null, { vol: 0.3 });
   }
   undo(redo = false) {
     const op = (redo ? this.redoS : this.undoS).pop(); if (!op) return;
@@ -186,7 +205,8 @@ export class Editor {
     this.beginOp();
     if (replace) for (let z = 0; z < this.N; z++) for (let y = 0; y < this.N; y++) for (let x = 0; x < this.N; x++) if (this.world.get(x, y, z)) this.setV(x, y, z, 0, false);
     const c = this.N >> 1;
-    runGen(name, params, (x, y, z, v, onlyAir) => { if (!this.inside(x, y, z)) return; if (onlyAir && this.world.get(x, y, z)) return; this.setV(x, y, z, v, false); }, c, 0, c, this.color);
+    const r = runGen(name, { ...params, _N: this.N }, (x, y, z, v, onlyAir) => { if (!this.inside(x, y, z)) return; if (onlyAir && this.world.get(x, y, z)) return; this.setV(x, y, z, v, false); }, c, 0, c, this.color);
+    if (r && r.vs) { this.vs = r.vs; this.app.toast(`Voxel modelu: ${Math.round(r.vs * 100)} cm (strom se vejde do mřížky)`); }
     this.commitOp();
     sfx('ui.save', null, { vol: 0.5 });
   }
@@ -195,6 +215,7 @@ export class Editor {
   async saveToLib(name) {
     const m = modelFromWorld(this.world, this.N, this.N, this.N, name || this.name);
     if (!m) { this.app.toast('Model je prázdný.'); return null; }
+    m.vs = this.vs || 0.05;
     if (this.libId) m.id = this.libId;
     const id = await libSave(m); this.libId = id; this.name = m.name;
     this.app.toast(`Uloženo do knihovny: ${m.name} (${m.count} voxelů)`); sfx('ui.save', null, {});
@@ -204,7 +225,7 @@ export class Editor {
     this.newModel(Math.max(this.N, Math.ceil(Math.max(m.sx, m.sy, m.sz) / CS) * CS));
     const ox = (this.N - m.sx) >> 1, oz = (this.N - m.sz) >> 1;
     for (const [x, y, z, v] of modelVoxels(m, 0)) this.world.set(ox + x, y, oz + z, v);
-    this.libId = m.id; this.name = m.name;
+    this.libId = m.id; this.name = m.name; this.vs = m.vs || 0.05;
     this.app.toast(`Načteno: ${m.name}`);
   }
   // --- smyčka ---
@@ -218,12 +239,12 @@ export class Editor {
     else if (ctrl && hit('KeyY')) this.undo(true);
     else if (ctrl && hit('KeyD')) this.selApply('copy', [2, 0, 0]);
     else if (!ctrl) {
-      const map = { KeyB: 'draw', KeyE: 'erase', KeyP: 'paint', KeyI: 'pick', KeyF: 'fill', KeyW: 'wand', KeyK: 'box' };
+      const map = { KeyB: 'draw', KeyX: 'erase', KeyP: 'paint', KeyI: 'pick', KeyF: 'fill', KeyG: 'wand', KeyK: 'box' };
       for (const k in map) if (hit(k)) { this.tool = map[k]; this.boxA = null; this.app.ui.editorTools(); }
       if (hit('Delete') || hit('Backspace')) this.selApply('delete');
       if (this.sel.size) {
         const mv = { ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, 0, -1], ArrowDown: [0, 0, 1], PageUp: [0, 1, 0], PageDown: [0, -1, 0] };
-        for (const k in mv) if (hit(k)) this.selApply('move', mv[k]);
+        if (key('ShiftLeft') || key('ShiftRight')) for (const k in mv) if (hit(k)) this.selApply('move', mv[k]);
         if (hit('KeyR')) this.selApply('rot');
         if (hit('KeyM')) this.selApply('mirror');
         if (hit('Escape')) { this.sel.clear(); this.showSel(); }
@@ -232,7 +253,8 @@ export class Editor {
     for (const c of this.dirty) this.remesh(c);
     if (this.dirty.size) this.app.ui.editorInfo();
     this.dirty.clear();
-    this.controls.update();
+    if (hit('Home')) this.controls.reset();
+    this.controls.update(dt, key, ctrl || (this.sel.size && (key('ShiftLeft') || key('ShiftRight'))) || this.app.ui.typing);
     // kurzor
     const h = this.active ? this.pickRay() : null;
     this.cur.visible = !!h;

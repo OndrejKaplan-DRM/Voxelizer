@@ -11,7 +11,7 @@ import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const DEF = { radius: 5, scale: 0.85, sens: 1, vol: 0.8, auto: true };
+const DEF = { dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true };
 class App {
   constructor() {
     this.settings = { ...DEF };
@@ -42,7 +42,7 @@ class App {
     const S = this.settings;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * S.scale);
     this.resize();
-    if (this.world) this.world.setRadius(S.radius);
+    if (this.world) { this.world.setQuality(S.q); this.world.post.enabled = S.dof; }
     setVolume(S.vol);
   }
   resize() {
@@ -63,7 +63,7 @@ class App {
   }
   startWorld(type, seed) {
     if (this.world) this.world.dispose();
-    this.world = new WorldMode(this, { type, seed, radius: this.settings.radius });
+    this.world = new WorldMode(this, { type, seed, q: this.settings.q });
     this.world.resize(innerWidth, innerHeight);
     this.setMode('world');
   }
@@ -102,7 +102,7 @@ class App {
     if (this.settings.auto && this.mode === 'world' && this.world && this.world.spawned) {
       if (this.fpsA < 45) { this.lowT += dt; this.highT = 0; } else if (this.fpsA > 58) { this.highT += dt; this.lowT = 0; } else { this.lowT = 0; this.highT = 0; }
       const S = this.settings;
-      if (this.lowT > 3) { this.lowT = 0; if (S.scale > 0.6) S.scale = +(S.scale - 0.1).toFixed(2); else if (S.radius > 3) S.radius--; this.applySettings(); this.toast(`Automatická kvalita: rozlišení ${Math.round(S.scale * 100)} %, dohled ${S.radius}`); }
+      if (this.lowT > 3) { this.lowT = 0; if (S.scale > 0.6) S.scale = +(S.scale - 0.1).toFixed(2); else if (S.q > 1.25) S.q = +(S.q - 0.25).toFixed(2); this.applySettings(); this.toast(`Automatická kvalita: rozlišení ${Math.round(S.scale * 100)} %, detail ${S.q}`); }
       if (this.highT > 12 && S.scale < 0.85) { this.highT = 0; S.scale = +(S.scale + 0.05).toFixed(2); this.applySettings(); }
     }
     if (!this._hudT || now - this._hudT > 250) { this._hudT = now; this.ui.hud(this.world && this.mode === 'world' ? this.world.stats() : null, this.fpsA); }
