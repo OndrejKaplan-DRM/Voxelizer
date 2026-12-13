@@ -4034,7 +4034,7 @@ void main(){
   vec3 d = normalize(vDir);
   float h = clamp(d.y, -0.2, 1.0);
   vec3 col = mix(hor, zen, pow(max(h, 0.0), 0.55));
-  if (d.y < 0.0) col = mix(hor, hor * 0.55, min(1.0, -d.y * 4.0));
+  if (d.y < 0.0) col = hor;
   float sd = dot(d, sunDir);
   // slunce + z\xE1\u0159e
   col += sunCol * (pow(max(sd, 0.0), 900.0) * 9.0 + pow(max(sd, 0.0), 12.0) * 0.25 * (1.0 - night));
