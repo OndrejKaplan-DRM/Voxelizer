@@ -61,6 +61,8 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 #inv .ig { display: flex; flex-wrap: wrap; gap: 4px; }
 #inv h4 { margin: 10px 0 4px; color: var(--mut); font-weight: 600; }
 .setrow { display: flex; justify-content: space-between; gap: 14px; align-items: center; margin: 8px 0; }
+#settings { max-height: 86vh; overflow-y: auto; min-width: 520px; } #setBody h3 { font-size: 14px; margin: 16px 0 4px; }
+.kbtn { min-width: 120px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--bd); background: #ffffff10; color: inherit; cursor: pointer; } .kbtn.on { background: var(--acc2); color: #000; }
 .rng { display: flex; gap: 8px; align-items: center; } .rng input { width: 180px; }
 #help table { border-collapse: collapse; } #help td { padding: 2px 10px 2px 0; vertical-align: top; } #help td:first-child { color: var(--acc2); white-space: nowrap; }
 #clickPlay, #loading { position: fixed; inset: 0; display: none; place-items: center; z-index: 15; background: #0006; cursor: pointer; font-size: 20px; text-align: center; }
@@ -114,6 +116,7 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 <tr><td>Voda</td><td>Mezerník = plavat nahoru, u břehu vyleze</td></tr>
 <tr><td>Levé tlačítko</td><td>kopat · Pravé = stavět / použít kouzlo / postavit model · Prostřední = vzít blok</td></tr>
 <tr><td>1–9, kolečko</td><td>výběr slotu · E inventář · R otočit model</td></tr>
+<tr><td>B X V M</td><td>nástroje: blok · TNT (opakovaně 50 / 400 / 3 200 kg) · hůlka světla · model z Dílny · všechny klávesy jdou přemapovat v Nastavení</td></tr>
 <tr><td>T</td><td>zrychlit čas 60× (den a noc) · N průchod zdmi · F3 měření</td></tr>
 <tr><td colspan="2"><b>Dílna</b></td></tr>
 <tr><td>B X P I F G K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>

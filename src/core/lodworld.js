@@ -4,6 +4,7 @@
 import { CS, CS2, CS3, LEVELS, PHYS_L, lvlSize, ckey, M_WATER, isSolidType } from './const.js';
 import { VoxelWorld } from './world.js';
 import { pal } from './palette.js';
+import { opBox, applyOps } from '../world/gen.js';
 
 
 export class LodWorld {
@@ -23,9 +24,43 @@ export class LodWorld {
     this.yMin = yMin; this.yMax = yMax;
     this.patch = []; for (let L = 0; L < LEVELS; L++) this.patch.push(new Map());   // L → ckey → Map(index → hodnota)
     this._cc = new Array(LEVELS).fill(null);
+    this.ops = [];   // tvarové operace (krátery) – generátor je aplikuje ve všech úrovních
     this.box = null;   // obálka neprojevených úprav v L0 [x0,y0,z0,x1,y1,z1]
   }
   get edits() { return this.L0.edits; }
+  // operace zasahující do chunku (obálka v metrech)
+  opsFor(c) {
+    if (!this.ops.length) return null;
+    const sz = CS * lvlSize(c.L), x0 = c.cx * sz, y0 = c.cy * sz, z0 = c.cz * sz, out = [];
+    for (const o of this.ops) { const b = opBox(o); if (x0 > b[3] || x0 + sz < b[0] || y0 > b[4] || y0 + sz < b[1] || z0 > b[5] || z0 + sz < b[2]) continue; out.push(o); }
+    return out.length ? out : null;
+  }
+  // nová operace: upravené chunky L0 se přepočítají hned, záplaty v dosahu zahodit, ostatní chunky všech úrovní přegenerovat
+  // po načtení uložených operací: už vygenerované chunky (ne upravené) se vygenerují znovu
+  markRegen(o) {
+    const b = opBox(o);
+    for (let L = 0; L < LEVELS; L++) {
+      const W = this.levels[L], sz = CS * lvlSize(L);
+      for (const c of W.chunks.values()) if (c.state === 2 && !c.edited && (c.cx + 1) * sz > b[0] && c.cx * sz < b[3] && (c.cy + 1) * sz > b[1] && c.cy * sz < b[4] && (c.cz + 1) * sz > b[2] && c.cz * sz < b[5]) c.regen = true;
+    }
+  }
+  addOp(o, world, seed) {
+    this.ops.push(o);
+    const b = opBox(o), touched = [];
+    for (let L = 0; L < LEVELS; L++) {
+      const W = this.levels[L], sz = CS * lvlSize(L);
+      const c0x = Math.floor(b[0] / sz), c1x = Math.floor(b[3] / sz), c0y = Math.max(W.cyMin, Math.floor(b[1] / sz)), c1y = Math.min(W.cyMax, Math.floor(b[4] / sz)), c0z = Math.floor(b[2] / sz), c1z = Math.floor(b[5] / sz);
+      for (let cz = c0z; cz <= c1z; cz++) for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
+        const k = ckey(cx, cy, cz);
+        if (L > 0) this.patch[L].delete(k);
+        const e = L === 0 ? W.edits.get(k) : null;
+        if (e) { if (!e.data) { e.data = new Uint16Array(CS3); if (e.uni) e.data.fill(e.uni); } if (applyOps(e.data, world, seed, lvlSize(0), cx * sz, cy * sz, cz * sz, [o])) { e.ver++; W.dirty(e); touched.push(e); } continue; }
+        const c = W.chunks.get(k);
+        if (c && c.state === 2) c.regen = true;   // stará data i mesh zůstanou vidět, dokud nedorazí nová
+      }
+    }
+    return touched;
+  }
   // adaptér pro paprsek: hodnota v L0 souřadnicích z nejjemnější načtené úrovně
   get ray() { return this._ray || (this._ray = { get: (x, y, z) => Math.max(0, this.sample(x, y, z)) }); }
   // hodnota v L0 souřadnicích s návratem k hrubší úrovni, když jemná není načtená; -1 = nic načteno

@@ -1,3 +1,4 @@
+import { actHit, setKeys } from './ui/keymap.js';
 // Voxelizer – vstupní bod: renderer, fond workerů, přepínání Dílna/Svět, smyčka, automatická kvalita, testovací API.
 import * as THREE from 'three';
 import { Pool } from './core/pool.js';
@@ -11,11 +12,12 @@ import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const DEF = { dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true };
+const DEF = { keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true };
 class App {
   constructor() {
     this.settings = { ...DEF };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('vox-settings') || '{}')); } catch (e) { /* */ }
+    setKeys(this.settings.keys);
     const canvas = document.getElementById('c');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // vlastní shadery řeší gamu samy
@@ -75,13 +77,13 @@ class App {
   toast(t) { this.ui.toast(t); }
   step(dt) {
     // globální klávesy
-    if (hit('F3')) this.ui.toggle('#dbg');
-    if (hit('KeyH') && this.mode === 'world') this.ui.toggle('#help');
-    if (this.mode === 'world' && hit('KeyE')) {
+    if (actHit('debug')) this.ui.toggle('#dbg');
+    if (actHit('help') && this.mode === 'world') this.ui.toggle('#help');
+    if (this.mode === 'world' && actHit('inv')) {
       const inv = document.getElementById('inv');
       if (inv.classList.contains('show')) { this.ui.hide(inv); this.lock(); } else { this.ui.inventory(); this.ui.show(inv); if (document.pointerLockElement) document.exitPointerLock(); }
     }
-    if (hit('Tab')) this.setMode(this.mode === 'editor' ? 'world' : 'editor');
+    if (actHit('switch')) this.setMode(this.mode === 'editor' ? 'world' : 'editor');
     if (this.mode === 'world' && this.world) {
       if (this.pendingModel) { this.world.slots[8] = { k: 'model', id: this.pendingModel }; this.pendingModel = null; this.ui.hotbar(); }
       this.world.update(dt);

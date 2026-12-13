@@ -1,3 +1,4 @@
+import { ACTIONS, keysOf, keyName, setKeys } from './keymap.js';
 // HTML rozhraní: horní lišta, panel Dílny, hotbar a inventář Světa, nastavení, nápověda, oznámení.
 import { pal, B, cssOf, colorIndex, hexOf, N_BUILTIN } from '../core/palette.js';
 import { M_SOLID, M_GLASS, M_EMIT, M_WATER, M_LEAVES, VERSION } from '../core/const.js';
@@ -166,7 +167,7 @@ export class UI {
   slotHTML(s) {
     if (!s) return h('div', { className: 'slot' });
     if (s.k === 'block') return h('div', { className: 'slot', title: pal.name[s.v] || '' }, h('div', { className: 'cube', style: `background:${cssOf(s.v)}` }));
-    if (s.k === 'tool') return h('div', { className: 'slot', title: WTOOLS[s.id].name }, h('div', { className: 'ico', textContent: WTOOLS[s.id].icon }));
+    if (s.k === 'tool') { const t = WTOOLS[s.id] || { name: s.id, icon: '?' }; const e = h('div', { className: 'slot', title: t.name }, h('div', { className: 'ico', textContent: t.icon })); if (s.id === 'tnt') e.append(h('div', { className: 'lbl', textContent: (s.kg || 50) + ' kg' })); return e; }
     const m = LIB.list.find((q) => q.id === s.id);
     return h('div', { className: 'slot', title: m ? 'Model: ' + m.name + ' (R = otočit)' : 'Model – vyber v inventáři (E)' }, h('div', { className: 'ico', textContent: '🧱' }), h('div', { className: 'lbl', textContent: m ? m.name : 'model' }));
   }
@@ -212,6 +213,31 @@ export class UI {
     row('Automatická kvalita (drží 50+ fps)', ac);
     const df = h('input', { type: 'checkbox', checked: S.dof }); df.onchange = () => { S.dof = df.checked; this.app.applySettings(); this.app.saveSettings(); };
     row('Kamerové rozmazání (blízko < 20 cm, dálka > 100 m)', df);
+    // ovládání: klik na klávesu → stiskni novou (Esc zruší, Backspace vrátí výchozí)
+    box.append(h('h3', { textContent: 'Ovládání (klikni na klávesu a stiskni novou · Esc zruší · ⌫ výchozí)' }));
+    for (const [grp, nm] of [['svet', 'Svět'], ['dilna', 'Dílna'], ['oba', 'Obojí']]) {
+      box.append(h('div', { className: 'info', textContent: nm }));
+      for (const [id, g, lbl] of ACTIONS) {
+        if (g !== grp) continue;
+        const b = h('button', { className: 'kbtn', textContent: keysOf(id).map(keyName).join(' / ') });
+        b.onclick = () => {
+          b.textContent = 'stiskni klávesu…'; b.classList.add('on');
+          const on = (e) => {
+            e.preventDefault(); e.stopPropagation(); removeEventListener('keydown', on, true); b.classList.remove('on');
+            S.keys = S.keys || {};
+            if (e.code === 'Backspace') delete S.keys[id];
+            else if (e.code !== 'Escape') S.keys[id] = [e.code, ...keysOf(id).filter((c) => c !== e.code)].slice(0, 2);
+            setKeys(S.keys); this.app.saveSettings(); b.textContent = keysOf(id).map(keyName).join(' / ');
+            const dup = ACTIONS.filter(([o, og]) => o !== id && (og === g || og === 'oba' || g === 'oba') && keysOf(o).includes(e.code)).map((a) => a[2]);
+            if (dup.length && e.code !== 'Escape' && e.code !== 'Backspace') this.app.toast('Pozor, stejná klávesa je i u: ' + dup.join(', '));
+          };
+          addEventListener('keydown', on, true);
+        };
+        row(lbl, b);
+      }
+    }
+    const rs = h('button', { className: 'kbtn', textContent: 'Vrátit všechny klávesy' }); rs.onclick = () => { S.keys = {}; setKeys(S.keys); this.app.saveSettings(); this.settings(); };
+    row('', rs);
     box.append(h('div', { className: 'info' }, 'Detail = jak daleko drží nejjemnější 1cm voxely; každá další úroveň je 2× hrubší a 2× dál. T460: 1,5 a rozlišení 75–85 %. Ultra (1 cm do 2 m, 2 cm do 4 m, 4 cm do 8 m …) = 3,25 – asi 4× víc geometrie, pro silnější grafiku.'));
   }
 }

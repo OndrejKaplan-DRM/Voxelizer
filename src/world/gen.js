@@ -32,7 +32,68 @@ export function heightAt(world, seed, x, z, fine = true) {
 function moist(seed, x, z) { return ctx(seed).c.fbm2(x / 450 + 50, z / 450 - 50, 2); }
 
 // výsledek: { data } nebo { uni } (celý chunk stejný; 0 = vzduch)
-export function genChunk(world, seed, L, cx, cy, cz) {
+// vstupní bod: základní generování + tvarové operace (krátery) – ops = [{t:'crater', x,y,z, R, seed}] v metrech
+export function genChunk(world, seed, L, cx, cy, cz, ops) {
+  const r = genBase(world, seed, L, cx, cy, cz);
+  if (!ops || !ops.length) return r;
+  const s = lvlSize(L), size = CS * s;
+  let data = r.data;
+  if (!data) { data = new Uint16Array(CS3); if (r.uni) data.fill(r.uni); }
+  const n = applyOps(data, world, seed, s, cx * size, cy * size, cz * size, ops);
+  if (!n) return r;
+  let any = 0, first = data[0], same = true;
+  for (let i = 0; i < CS3; i++) { const v = data[i]; if (v) any = 1; if (v !== first) same = false; }
+  if (same) return { uni: first };
+  return any ? { data } : { uni: 0 };
+}
+// obálka operace (pro výběr chunků): [x0,y0,z0,x1,y1,z1]
+export function opBox(o) { const R = o.R; return [o.x - R * 3.2, o.y - R * 0.8, o.z - R * 3.2, o.x + R * 3.2, o.y + R * 2.5 + 30, o.z + R * 3.2]; }
+// kráter z povrchového výbuchu: mísa hloubky ~0,45 R s nepravidelným okrajem, val do 1,4 R, smetené stromy do 1,7 R,
+// ohořelý povrch a listí do ~3 R. Hrubé a náhodné: tvar je ze šumu v metrech, takže sedí ve všech úrovních stejně.
+export function applyOps(data, world, seed, s, ox, oy, oz, ops) {
+  let n = 0;
+  const fine = s <= 0.08;
+  for (const o of ops) {
+    if (o.t !== 'crater') continue;
+    const b = opBox(o); if (ox > b[3] || ox + CS * s < b[0] || oy > b[4] || oy + CS * s < b[1] || oz > b[5] || oz + CS * s < b[2]) continue;
+    const R = o.R, D = R * 0.45, N = ctx(o.seed >>> 0 || 1);
+    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s, dx = wx - o.x, dz = wz - o.z;
+      const ang = Math.atan2(dz, dx);
+      const jag = 1 + 0.16 * N.a.n2(Math.cos(ang) * 1.7 + 3, Math.sin(ang) * 1.7) + 0.06 * N.b.n2(dx / (R * 0.3), dz / (R * 0.3));
+      const r = Math.sqrt(dx * dx + dz * dz) / (R * jag);
+      if (r > 3.2) continue;
+      const h = Math.min(o.y, heightAt(world, seed, wx, wz, fine)), h0 = o.y;
+      // nová výška povrchu v tomto sloupci
+      let floor = Infinity, rim = 0;
+      if (r < 1) floor = h0 - D * (1 - r * r) * (0.85 + 0.3 * N.c.n2(dx / (R * 0.4), dz / (R * 0.4)) * 0.5);
+      else if (r < 1.4) rim = R * 0.11 * (1 - ((r - 1) / 0.4) ** 2) * (0.7 + 0.6 * hash3(Math.floor(wx / 0.5), 3, Math.floor(wz / 0.5), o.seed));
+      const sweep = r < 1.7;                      // vše nad terénem (stromy, stavby) smeteno
+      const charP = r < 1 ? 0.9 : Math.max(0, 1 - (r - 1) / 2.2);   // pravděpodobnost ohoření povrchu
+      for (let y = 0; y < CS; y++) {
+        const wy = oy + (y + 0.5) * s, i = x + y * CS + z * CS2, v = data[i];
+        if (r < 1) {
+          if (wy > floor && v) { data[i] = 0; n++; continue; }
+          if (wy > floor - Math.max(s, 0.25) && v && wy <= floor) { data[i] = hash3(Math.floor(wx / 0.2), Math.floor(wy / 0.2), Math.floor(wz / 0.2), o.seed) < 0.6 ? B.cerna : B.tmavykamen; n++; }
+          continue;
+        }
+        if (sweep && wy > h + rim + s && v) { data[i] = 0; n++; continue; }
+        if (rim > 0 && wy > h && wy <= h + rim && !v) { data[i] = hash3(Math.floor(wx / 0.15), Math.floor(wy / 0.15), Math.floor(wz / 0.15), o.seed) < 0.35 ? B.cerna : B.hlina; n++; continue; }
+        // ohořelé okolí: povrchová vrstva a listí
+        if (v && charP > 0) {
+          const top = wy > h + rim - Math.max(s, 0.12) && wy <= h + rim + s;
+          const leaf = v === B.listi || v === B.listi_p || v === B.listi_s || v === B.jehlici;
+          if ((top || leaf) && hash3(Math.floor(wx / 0.1), Math.floor(wy / 0.1), Math.floor(wz / 0.1), o.seed + 7) < charP) {
+            data[i] = leaf ? (hash3(Math.floor(wx / 0.3), 1, Math.floor(wz / 0.3), o.seed) < 0.5 && r < 2.2 ? 0 : B.cerna) : (hash3(Math.floor(wx / 0.08), 2, Math.floor(wz / 0.08), o.seed) < 0.5 ? B.cerna : B.bridlice); n++;
+          }
+        }
+      }
+    }
+  }
+  return n;
+}
+
+function genBase(world, seed, L, cx, cy, cz) {
   const W = WORLDS[world] || WORLDS.krajina;
   const s = lvlSize(L), size = CS * s;
   const ox = cx * size, oy = cy * size, oz = cz * size;

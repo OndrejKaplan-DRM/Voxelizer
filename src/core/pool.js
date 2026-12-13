@@ -50,7 +50,7 @@ export class Pool {
     while (this.queue.length && performance.now() - t0 < budgetMs) {
       const m = this.queue.shift(); const t1 = performance.now();
       let r;
-      if (m.t === 'gen') { const g = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz); r = { t: 'gen', id: m.id, key: m.key, data: g.data || null, uni: g.uni || 0 }; }
+      if (m.t === 'gen') { const g = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz, m.ops); r = { t: 'gen', id: m.id, key: m.key, data: g.data || null, uni: g.uni || 0 }; }
       else { if (m.inner) fillInterior(m.P, m.D, m.uni); r = { t: 'mesh', id: m.id, key: m.key, ver: m.ver, r: meshChunk(m.P, this.MAT, this.RGB), P: m.P }; }
       r.ms = performance.now() - t1;
       this.done(-1, r);

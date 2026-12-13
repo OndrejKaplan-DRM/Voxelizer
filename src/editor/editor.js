@@ -1,3 +1,4 @@
+import { act, actHit } from '../ui/keymap.js';
 // Rozhraní „Dílna“: modelování z voxelů. Kreslit, mazat, barvit, kapátko, výplň, kouzelná hůlka (výběr), kvádr,
 // zrcadlení, generátory tvarů, undo/redo, knihovna modelů.
 import * as THREE from 'three';
@@ -239,22 +240,22 @@ export class Editor {
     else if (ctrl && hit('KeyY')) this.undo(true);
     else if (ctrl && hit('KeyD')) this.selApply('copy', [2, 0, 0]);
     else if (!ctrl) {
-      const map = { KeyB: 'draw', KeyX: 'erase', KeyP: 'paint', KeyI: 'pick', KeyF: 'fill', KeyG: 'wand', KeyK: 'box' };
-      for (const k in map) if (hit(k)) { this.tool = map[k]; this.boxA = null; this.app.ui.editorTools(); }
+      const map = { eDraw: 'draw', eErase: 'erase', ePaint: 'paint', ePick: 'pick', eFill: 'fill', eWand: 'wand', eBox: 'box' };
+      for (const k in map) if (actHit(k)) { this.tool = map[k]; this.boxA = null; this.app.ui.editorTools(); }
       if (hit('Delete') || hit('Backspace')) this.selApply('delete');
       if (this.sel.size) {
         const mv = { ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, 0, -1], ArrowDown: [0, 0, 1], PageUp: [0, 1, 0], PageDown: [0, -1, 0] };
         if (key('ShiftLeft') || key('ShiftRight')) for (const k in mv) if (hit(k)) this.selApply('move', mv[k]);
-        if (hit('KeyR')) this.selApply('rot');
-        if (hit('KeyM')) this.selApply('mirror');
+        if (actHit('sRot')) this.selApply('rot');
+        if (actHit('sMirror')) this.selApply('mirror');
         if (hit('Escape')) { this.sel.clear(); this.showSel(); }
       }
     }
     for (const c of this.dirty) this.remesh(c);
     if (this.dirty.size) this.app.ui.editorInfo();
     this.dirty.clear();
-    if (hit('Home')) this.controls.reset();
-    this.controls.update(dt, key, ctrl || (this.sel.size && (key('ShiftLeft') || key('ShiftRight'))) || this.app.ui.typing);
+    if (actHit('cHome')) this.controls.reset();
+    this.controls.update(dt, act, ctrl || (this.sel.size && (key('ShiftLeft') || key('ShiftRight'))) || this.app.ui.typing);
     // kurzor
     const h = this.active ? this.pickRay() : null;
     this.cur.visible = !!h;

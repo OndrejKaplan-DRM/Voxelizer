@@ -72,16 +72,16 @@ export class CamCtl {
     this.camera.near = Math.max(0.01, this.dist * 0.01); this.camera.far = Math.max(200, this.dist * 20); this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
-  // klávesy (volá editor každý snímek); key(code) → držená klávesa
+  // klávesy (volá editor každý snímek); key(akce) → je akce držená (viz ui/keymap.js)
   update(dt, key, blocked) {
     if (!this.enabled) return;
     const sp = 1.8 * dt;
     if (!blocked) {
       let y = 0, p = 0, r = 0, z = 0;
-      if (key('ArrowLeft') || key('KeyA')) y += sp; if (key('ArrowRight') || key('KeyD')) y -= sp;
-      if (key('ArrowUp') || key('KeyW')) p += sp; if (key('ArrowDown') || key('KeyS')) p -= sp;
-      if (key('KeyQ')) r += sp; if (key('KeyE')) r -= sp;
-      if (key('PageUp') || key('Equal') || key('NumpadAdd')) z -= 1; if (key('PageDown') || key('Minus') || key('NumpadSubtract')) z += 1;
+      if (key('cLeft')) y += sp; if (key('cRight')) y -= sp;
+      if (key('cUp')) p += sp; if (key('cDown')) p -= sp;
+      if (key('cRollL')) r += sp; if (key('cRollR')) r -= sp;
+      if (key('cIn')) z -= 1; if (key('cOut')) z += 1;
       if (y || p || r) this.turn(y, p, r);
       if (z) this.zoomAt(Math.pow(1.9, z * dt));
     }

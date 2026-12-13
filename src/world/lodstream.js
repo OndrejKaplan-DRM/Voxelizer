@@ -23,6 +23,8 @@ export class LodStreamer {
   W(L) { return this.lod.levels[L]; }
   size(L) { return CS * lvlSize(L); }
   ready(c) { return c.state === 2 && c.meshVer === c.ver; }
+  // lze zobrazit: má aspoň jeden hotový mesh (po přegenerování zůstává starý, dokud nedorazí nový)
+  shown(c) { return c.state === 2 && c.meshVer >= 0; }
   // vzdálenost kamery od AABB uzlu (m)
   dist(c, p) {
     const s = this.size(c.L), x0 = c.cx * s, y0 = c.cy * s, z0 = c.cz * s;
@@ -79,9 +81,9 @@ export class LodStreamer {
   computeVisible() {
     const vis = [];
     const rec = (c) => {
-      if (!c.split || !c.kids) return this.ready(c) ? [c] : null;
+      if (!c.split || !c.kids) return this.shown(c) ? [c] : null;
       const out = [];
-      for (const k of c.kids) { const r = rec(k); if (!r) return this.ready(c) ? [c] : null; out.push(...r); }
+      for (const k of c.kids) { const r = rec(k); if (!r) return this.shown(c) ? [c] : null; out.push(...r); }
       return out;
     };
     for (const r of this.roots || []) { const l = rec(r); if (l) vis.push(...l); }
@@ -189,14 +191,15 @@ export class LodStreamer {
     this.gi = this.gi || 0; this.mi = this.mi || 0;
     if (this.gi < maxGen) {
       const cand = [];
-      for (const c of this.needed) if (c.state === 0) cand.push([this.prio(c, p, inView), c]);
+      for (const c of this.needed) if (c.state === 0 || (c.regen && c.state === 2)) cand.push([this.prio(c, p, inView) - (c.regen ? 2 : 0), c]);
       cand.sort((a, b) => a[0] - b[0]);
       for (let i = 0; i < cand.length && this.gi < maxGen; i++) {
-        const c = cand[i][1]; c.state = 1; this.gi++;
-        pool.run({ t: 'gen', key: c.key, L: c.L, world: this.worldType, seed: this.seed, cx: c.cx, cy: c.cy, cz: c.cz }, null, (d) => {
+        const c = cand[i][1]; if (c.regen) c.regen = false; else c.state = 1; this.gi++;
+        const gv = c.gver = (c.gver || 0) + 1;
+        pool.run({ t: 'gen', key: c.key, L: c.L, world: this.worldType, seed: this.seed, cx: c.cx, cy: c.cy, cz: c.cz, ops: this.lod.opsFor(c) }, null, (d) => {
           this.gi--;
           const W = this.W(c.L);
-          if (W.chunks.get(c.key) !== c) { if (c.state === 1) c.state = 0; return; }
+          if (W.chunks.get(c.key) !== c || c.gver !== gv) { if (c.state === 1) c.state = 0; return; }
           if (!c.edited) { c.data = d.data; c.uni = d.uni || 0; }
           c.state = 2; c.ver++;
           this.lod.overlay(c);
