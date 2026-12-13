@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Voxelizer</title>
 <meta name="claude:search" content="Voxelový sandbox v prohlížeči ve stylu Minecraftu se dvěma rozhraními. V Dílně se modelují objekty z barevných kostiček a generátory tvarů (stromy, koule, torus, Saturn, kašna, domek); ve Světě se prochází, plave, létá, kope a staví v nekonečné krajině s lesy, jezery, jeskyněmi a dnem i nocí. Pohled z první osoby, 3D grafika WebGL.">
 <style>
@@ -61,6 +61,8 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 #inv .ig { display: flex; flex-wrap: wrap; gap: 4px; }
 #inv h4 { margin: 10px 0 4px; color: var(--mut); font-weight: 600; }
 .setrow { display: flex; justify-content: space-between; gap: 14px; align-items: center; margin: 8px 0; }
+#settings { max-height: 86vh; overflow-y: auto; min-width: 520px; } #setBody h3 { font-size: 14px; margin: 16px 0 4px; }
+.kbtn { min-width: 120px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--bd); background: #ffffff10; color: inherit; cursor: pointer; } .kbtn.on { background: var(--acc2); color: #000; }
 .rng { display: flex; gap: 8px; align-items: center; } .rng input { width: 180px; }
 #help table { border-collapse: collapse; } #help td { padding: 2px 10px 2px 0; vertical-align: top; } #help td:first-child { color: var(--acc2); white-space: nowrap; }
 #clickPlay, #loading { position: fixed; inset: 0; display: none; place-items: center; z-index: 15; background: #0006; cursor: pointer; font-size: 20px; text-align: center; }
@@ -72,6 +74,44 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 .toast { background: #14202cf0; border: 1px solid #2d8bd0; padding: 7px 14px; border-radius: 8px; transition: opacity .5s; }
 .toast.out { opacity: 0; }
 .big { font-size: 15px; padding: 9px 18px; }
+
+/* ---- dotyk ---- */
+#touchW, #touchE { display: none; }
+body[data-touch="1"][data-mode=world] #touchW { display: block; }
+body[data-touch="1"][data-mode=editor] #touchE { display: flex; }
+body[data-touch="1"] #c { touch-action: none; }
+body[data-touch="1"] #clickPlay { display: none !important; }
+.tstick { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(76px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #ffffff14; border: 2px solid #ffffff30; z-index: 11; touch-action: none; }
+.tstick .knob { position: absolute; left: 41px; top: 41px; width: 50px; height: 50px; border-radius: 50%; background: #ffffff55; border: 2px solid #fff8; pointer-events: none; }
+.tpad { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 52px); gap: 7px; z-index: 11; }
+.tb { width: 52px; height: 52px; border-radius: 50%; font-size: 22px; line-height: 1; padding: 0; background: #12161cb0; border: 2px solid #ffffff38; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tb.on { background: #1f6fa8d0; border-color: var(--acc); }
+.tpad .tb[data-id=m0], .tpad .tb[data-id=m2] { background: #3a2a14c0; }
+#touchE { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 8px; z-index: 12; }
+body[data-touch="1"] #edHint { display: none; }
+body[data-touch="1"] .slot { width: 42px; height: 42px; } body[data-touch="1"] .slot .cube { width: 22px; height: 22px; } body[data-touch="1"] .slot .ico { font-size: 19px; }
+body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 3px; padding: 4px; }
+/* úzká obrazovka: panel Dílny jako vysouvací zásuvka, menší horní lišta, nastavení na šířku obrazovky */
+@media (max-width: 820px) {
+  #edPanel { width: min(300px, 86vw); transform: translateX(-110%); transition: transform .2s; z-index: 25; }
+  body.edOpen #edPanel { transform: none; }
+  #edHint { left: 10px; }
+  #top { gap: 4px; padding: 0 6px; } #top button { padding: 4px 7px; } #logo span, #fps { display: none; }
+  #settings { min-width: 0; width: 94vw; } .setrow { flex-wrap: wrap; } .rng input { width: 130px; }
+  .center { max-height: 82vh; }
+}
+@media (max-width: 480px) {
+  body[data-touch="1"] .slot { width: 34px; height: 34px; } body[data-touch="1"] .slot .cube { width: 18px; height: 18px; } body[data-touch="1"] .slot .ico { font-size: 16px; } .slot .lbl { font-size: 8px; }
+  .tstick { width: 112px; height: 112px; bottom: calc(60px + env(safe-area-inset-bottom)); } .tstick .knob { left: 31px; top: 31px; }
+  .tpad { grid-template-columns: repeat(2, 46px); gap: 6px; bottom: calc(60px + env(safe-area-inset-bottom)); } .tb { width: 46px; height: 46px; font-size: 19px; }
+  #top .tab, #top button { font-size: 12px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .tpad { grid-template-columns: repeat(5, 44px); gap: 5px; bottom: calc(8px + env(safe-area-inset-bottom)); } .tb { width: 44px; height: 44px; font-size: 18px; }
+  .tstick { width: 112px; height: 112px; bottom: calc(10px + env(safe-area-inset-bottom)); } .tstick .knob { left: 31px; top: 31px; }
+  body[data-touch="1"] #hotbar { top: 42px; bottom: auto; } body[data-touch="1"] #toasts { top: 92px; }
+  #touchE { flex-direction: row; top: auto; bottom: 8px; transform: none; }
+}
 </style>
 </head>
 <body data-mode="editor">
@@ -114,6 +154,7 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 <tr><td>Voda</td><td>Mezerník = plavat nahoru, u břehu vyleze</td></tr>
 <tr><td>Levé tlačítko</td><td>kopat · Pravé = stavět / použít kouzlo / postavit model · Prostřední = vzít blok</td></tr>
 <tr><td>1–9, kolečko</td><td>výběr slotu · E inventář · R otočit model</td></tr>
+<tr><td>B X V M</td><td>nástroje: blok · TNT (opakovaně 50 / 400 / 3 200 kg) · hůlka světla · model z Dílny · všechny klávesy jdou přemapovat v Nastavení</td></tr>
 <tr><td>T</td><td>zrychlit čas 60× (den a noc) · N průchod zdmi · F3 měření</td></tr>
 <tr><td colspan="2"><b>Dílna</b></td></tr>
 <tr><td>B X P I F G K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
@@ -123,6 +164,9 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 <tr><td>Myš</td><td>pravé tažení otáčí · prostřední posouvá · kolečko přibližuje k místu pod kurzorem · dvojklik zaměří kameru na voxel (do prázdna = výchozí pohled)</td></tr>
 <tr><td>Pravé klepnutí</td><td>kreslit/mazat → smaže voxel · barvit → nabere barvu · výplň → smaže oblast · hůlka → odebere z výběru · kvádr → zruší rozpracovaný</td></tr>
 <tr><td>Tab</td><td>přepnout Dílna ↔ Svět</td></tr>
+<tr><td colspan="2"><b>Dotyk (mobil, tablet)</b></td></tr>
+<tr><td>Svět</td><td>joystick vlevo = chůze (na okraji běh) · tažení prstem = rozhlížení · klepnutí = stavět / položit · podržení = kopat · tlačítka vpravo: skok, krčení, kopat, stavět, létání, TNT, velikost −/+, inventář, běh</td></tr>
+<tr><td>Dílna</td><td>1 prst = nástroj · 2 prsty = otáčet, roztáhnout = přiblížit, zakroutit = náklon · 3 prsty = posun · dvojí klepnutí = zaměřit · podržení = opačná akce · lišta vpravo: panel, ✋ ruka (1 prst otáčí), ◐ opak, zpět, znovu, výchozí pohled</td></tr>
 </table></div>
 <script src="app.js"></script>
 </body>
