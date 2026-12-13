@@ -75,6 +75,11 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 .toast.out { opacity: 0; }
 .big { font-size: 15px; padding: 9px 18px; }
 
+#hp { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); width: 220px; height: 7px; border-radius: 4px; background: #0008; display: none; z-index: 10; overflow: hidden; }
+#hp.show { display: block; } #hp > div { height: 100%; background: linear-gradient(90deg, #c0392b, #e67e22); width: 100%; }
+#death { position: fixed; inset: 0; display: none; place-items: center; background: radial-gradient(#5a0d0d88, #1a0000e0); z-index: 16; text-align: center; font-size: 18px; pointer-events: none; }
+#death.show { display: grid; } #death b { font-size: 34px; color: #ff8a7a; } #death small { color: #ddd; }
+body[data-touch="1"] #hp { bottom: 60px; }
 /* ---- dotyk ---- */
 #touchW, #touchE { display: none; }
 body[data-touch="1"][data-mode=world] #touchW { display: block; }
@@ -128,6 +133,8 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <div id="edHint">Levé = nástroj · pravé klepnutí = opak nástroje · pravé tažení, šipky, WASD = otáčet (Q/E náklon) · kolečko = přiblížit · dvojklik = zaměřit · Home = výchozí pohled · Tab = Svět</div>
 <div id="hotbar"></div>
 <div id="cross"></div>
+<div id="hp"><div></div></div>
+<div id="death"><div><b>Zemřel jsi</b><br><span id="deathCause"></span><br><small>Klikni (nebo klepni) pro návrat na začátek</small></div></div>
 <div id="dbg"></div>
 <div id="toasts"></div>
 <div id="clickPlay"><div>Klikni pro hraní<br><span style="font-size:13px;color:#bbb">E inventář · H nápověda · Esc uvolní myš · Tab Dílna</span></div></div>
@@ -155,6 +162,7 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <tr><td>Levé tlačítko</td><td>kopat · Pravé = stavět / použít kouzlo / postavit model · Prostřední = vzít blok</td></tr>
 <tr><td>1–9, kolečko</td><td>výběr slotu · E inventář · R otočit model</td></tr>
 <tr><td>B X V M</td><td>nástroje: blok · TNT (opakovaně 50 / 400 / 3 200 kg) · hůlka světla · model z Dílny · všechny klávesy jdou přemapovat v Nastavení</td></tr>
+<tr><td>Výbuch</td><td>šňůra 10 / 20 / 40 s · účinky podle skutečné fyziky TNT: smrtelné do ~7 / 14 / 29 m, odhození, ušní bubínky do ~21 / 42 / 83 m, úlomky až ~90 / 180 / 370 m · nálož v ohnivé kouli se vznítí, do ~2 / 4 / 9 m vybuchne s ní · pravé klepnutí na zhaslou nálož = znovu zapálit · zdraví se po 6 s obnovuje, po smrti klik = návrat na start</td></tr>
 <tr><td>T</td><td>zrychlit čas 60× (den a noc) · N průchod zdmi · F3 měření</td></tr>
 <tr><td colspan="2"><b>Dílna</b></td></tr>
 <tr><td>B X P I F G K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
