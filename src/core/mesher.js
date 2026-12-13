@@ -37,12 +37,12 @@ export function meshChunk(P, mat, rgb) {
                   const a1 = (s1 && t0) ? 0 : 3 - (s1 + t0 + k10);
                   const a2 = (s1 && t1) ? 0 : 3 - (s1 + t1 + k11);
                   const a3 = (s0 && t1) ? 0 : 3 - (s0 + t1 + k01);
-                  m = c | (a0 << 12) | (a1 << 14) | (a2 << 16) | (a3 << 18) | (1 << 21);
+                  m = c | (a0 << 16) | (a1 << 18) | (a2 << 20) | (a3 << 22) | (1 << 24);
                 }
               } else if (tc === M_WATER) {
-                if (tn === M_AIR || tn === M_GLASS) m = c | (255 << 12) | (1 << 22);
+                if (tn === M_AIR || tn === M_GLASS) m = c | (255 << 16) | (1 << 25);
               } else if (tc === M_GLASS) {
-                if (tn === M_AIR || tn === M_WATER) m = c | (255 << 12) | (1 << 22);
+                if (tn === M_AIR || tn === M_WATER) m = c | (255 << 16) | (1 << 25);
               }
             }
             mask[a + b * CS] = m; if (m) cnt++;
@@ -63,7 +63,7 @@ export function meshChunk(P, mat, rgb) {
               for (let k = 0; k < w; k++) if (mask[a + k + row] !== m) break outer;
             }
             for (let hh = 0; hh < h; hh++) mask.fill(0, a + (b + hh) * CS, a + w + (b + hh) * CS);
-            emit(m & (1 << 22) ? bufT : bufO, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat);
+            emit(m & (1 << 25) ? bufT : bufO, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat);
             a += w;
           }
         }
@@ -77,9 +77,9 @@ export function meshChunk(P, mat, rgb) {
 const C = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 function emit(B, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat) {
   if (B.n + 1 > B.cap) B.grow();
-  const c = m & 4095;
-  let ao = [(m >> 12) & 3, (m >> 14) & 3, (m >> 16) & 3, (m >> 18) & 3];
-  if (m & (1 << 22)) ao = [3, 3, 3, 3];
+  const c = m & 0xffff;
+  let ao = [(m >> 16) & 3, (m >> 18) & 3, (m >> 20) & 3, (m >> 22) & 3];
+  if (m & (1 << 25)) ao = [3, 3, 3, 3];
   // rohy v (u,v): 0=(a,b) 1=(a+w,b) 2=(a+w,b+h) 3=(a,b+h)
   const cu = [a, a + w, a + w, a], cv = [b, b, b + h, b + h];
   const order = sgn > 0 ? [0, 1, 2, 3] : [0, 3, 2, 1];

@@ -1,8 +1,8 @@
-// Paleta: hodnota voxelu = index do palety (1..4095). Položka = barva RGB + typ materiálu.
+// Paleta: hodnota voxelu = index do palety (1..65535). Položka = barva RGB + typ materiálu.
 // Pevné materiály světa mají pevné indexy (deterministický generátor), ostatní barvy se přidávají za běhu.
 import { M_SOLID, M_WATER, M_GLASS, M_LEAVES, M_EMIT } from './const.js';
 
-export const MAXPAL = 4096;
+export const MAXPAL = 65536;
 export const B = {};                          // jméno → index
 export const pal = {
   n: 1,
@@ -85,5 +85,14 @@ export function palRestore(list) {
   for (const [hex, mat] of list) colorIndex(hex, mat);
 }
 export function palCustomList() {
-  const out = []; for (let i = N_BUILTIN + 240; i < pal.n; i++) out.push([hexOf(i), pal.mat[i]]); return out;
+  const out = []; for (let i = N_BUILTIN + 240; i < pal.n; i++) out.push([i, hexOf(i), pal.mat[i]]); return out;
+}
+// přemapování uložených indexů na indexy této relace (vlastní barvy se přidávají v různém pořadí)
+export function palRemap(list) {
+  if (!list || !list.length) return null;
+  let max = 0; for (const [i] of list) if (i > max) max = i;
+  const m = new Uint16Array(Math.max(max + 1, N_BUILTIN + 240)); for (let i = 0; i < m.length; i++) m[i] = i;
+  let same = true;
+  for (const [i, hex, mat] of list) { m[i] = colorIndex(hex, mat); if (m[i] !== i) same = false; }
+  return same ? null : m;
 }

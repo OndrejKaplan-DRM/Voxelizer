@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey } from '../core/const.js';
 import { VoxelWorld } from '../core/world.js';
-import { B, pal, hexOf, cssOf, N_BUILTIN } from '../core/palette.js';
+import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
 import { WORLDS } from '../world/gen.js';
 import { Streamer } from '../world/stream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
@@ -251,14 +251,17 @@ export class WorldMode {
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
     const p = this.player;
-    await store.put('worlds', this.id, { v: 1, type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
+    await store.put('worlds', this.id, { v: 2, pal: palCustomList(), type: this.type, seed: this.seed, edits, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], slots: this.slots, at: Date.now() });
   }
   async load() {
     const s = await store.get('worlds', this.id);
     if (!s) return;
+    const remap = s.v >= 2 ? palRemap(s.pal) : null;
     for (const [k, r] of s.edits || []) {
       const cx = Math.floor(k / 1048576) - 512, cy = (Math.floor(k / 1024) % 1024) - 512, cz = (k % 1024) - 512;
-      const c = this.world.ensure(cx, cy, cz); c.data = unrle(r, CS3); c.state = 2; c.edited = true; c.ver++;
+      const c = this.world.ensure(cx, cy, cz); c.data = unrle(r, CS3);
+      if (remap) for (let i = 0; i < c.data.length; i++) { const v = c.data[i]; if (v && v < remap.length) c.data[i] = remap[v]; }
+      c.state = 2; c.edited = true; c.ver++;
       this.world.edits.set(c.key, c); this.world.chunks.delete(c.key);   // vrátí se při streamování
     }
     if (s.player) { const [x, y, z, yaw, pitch, fly] = s.player; this.player.p.set(x, y, z); this.player.yaw = yaw; this.player.pitch = pitch; this.player.fly = !!fly; this.loadedPlayer = true; }

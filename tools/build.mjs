@@ -11,5 +11,9 @@ await esbuild.build({
   loader: { '.b64': 'text' }, legalComments: 'none',
 });
 fs.copyFileSync('src/index.html', 'dist/index.html');
+// offline: jeden HTML soubor se vším (otevře se dvojklikem z disku)
+const js = fs.readFileSync('dist/app.js', 'utf8').replace(/<\/script/gi, '<\\/script');
+const html = fs.readFileSync('src/index.html', 'utf8').replace('<script src="app.js"></script>', () => '<script>' + js + '</script>');
+fs.writeFileSync('dist/voxelizer-offline.html', html);
 const kb = (f) => (fs.statSync(f).size / 1024).toFixed(0) + ' kB';
-console.log('dist/app.js', kb('dist/app.js'), '· worker', (workerSrc.length / 1024).toFixed(0) + ' kB');
+console.log('dist/app.js', kb('dist/app.js'), '· offline', kb('dist/voxelizer-offline.html'), '· worker', (workerSrc.length / 1024).toFixed(0) + ' kB');

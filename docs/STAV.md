@@ -17,4 +17,6 @@ Neověřeno: skutečné FPS na T460, poslech zvuků, ovládání na touchpadu.
 
 Další etapa (E2): sourozenci (mřížka variant, posuvník variabilita), auto, budova, kouzelná hůlka v Dílně s dalšími operacemi, rotace modelů v Dílně, tekoucí voda.
 
+- 0.1.1: paleta 65 536 barev (16 bit), přemapování vlastních barev při načtení světa, offline HTML (dist/voxelizer-offline.html, ověřeno z file:// i s workery).
+
 Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91b599-4b2b-4f60-9d98-6f3858fce43e, soubory index.html + app.js); větev gh-pages = obsah dist/ (Pages musí zapnout Ondra v Settings → Pages, API je přes proxy blokované).

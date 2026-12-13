@@ -4,7 +4,7 @@ export const CS2 = CS * CS, CS3 = CS * CS * CS;
 export const PN = CS + 2;             // hrana vycpaného objemu pro meshing (1 voxel okraj)
 export const PN2 = PN * PN, PN3 = PN * PN * PN;
 export const VS = 0.5;                // velikost voxelu světa v metrech
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 // typy materiálů (paleta → typ)
 export const M_AIR = 0, M_SOLID = 1, M_WATER = 2, M_GLASS = 3, M_LEAVES = 4, M_EMIT = 5;

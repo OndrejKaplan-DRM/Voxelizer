@@ -28,7 +28,7 @@ export class Pool {
     if (this.palVer === pal.ver && this.palN === pal.n) return;
     this.palVer = pal.ver; this.palN = pal.n;
     const s = palSnapshot();
-    const mat = new Uint8Array(4096); mat.set(s.mat); const rgb = new Uint8Array(4096 * 3); rgb.set(s.rgb);
+    const mat = new Uint8Array(65536); mat.set(s.mat); const rgb = new Uint8Array(65536 * 3); rgb.set(s.rgb);
     this.MAT = mat; this.RGB = rgb;
     for (const w of this.workers) w.postMessage({ t: 'pal', mat, rgb });
   }
