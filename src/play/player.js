@@ -134,6 +134,17 @@ export class Player {
     const fov = 72 + (this.running ? 8 : 0) + (this.fly && this.running ? 10 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix();
   }
+  // uvíznutí v hmotě (výbuch, stavba do hráče, chyba): najít nejbližší volné místo – nahoru, pak do stran
+  unstick() {
+    const W = this.world, hw = this.hw, h = this.h, p = this.p;
+    const free = (x, y, z) => !boxHits(W, x - hw, y, z - hw, x + hw, y + h, z + hw);
+    if (free(p.x, p.y, p.z)) return false;
+    for (let r = PS; r <= 3; r += PS) {
+      if (free(p.x, p.y + r, p.z)) { p.y += r; return true; }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (free(p.x + a * r, p.y, p.z + b * r)) { p.x += a * r; p.z += b * r; return true; }
+    }
+    return false;
+  }
   // bezpečné umístění nad terén v daném sloupci
   spawnAt(x, z) {
     const W = this.world;

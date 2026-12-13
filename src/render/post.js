@@ -9,7 +9,7 @@ void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0,
 const FS = /* glsl */`
 precision highp float;
 in vec2 vUv; out vec4 o;
-uniform sampler2D tCol, tDep; uniform vec2 px; uniform float near, far, nearF, farF, farR, maxR;
+uniform sampler2D tCol, tDep; uniform vec2 px; uniform float near, far, nearF, farF, farR, maxR, inside;
 float lin(float d){ float z = d * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
 float coc(float d){
   float z = lin(d);
@@ -20,7 +20,7 @@ float coc(float d){
 const vec2 K[12] = vec2[](vec2(-0.326,-0.406), vec2(-0.840,-0.074), vec2(-0.696,0.457), vec2(-0.203,0.621), vec2(0.962,-0.195), vec2(0.473,-0.480),
   vec2(0.519,0.767), vec2(0.185,-0.893), vec2(0.507,0.064), vec2(0.896,0.412), vec2(-0.322,-0.933), vec2(-0.792,-0.598));
 void main(){
-  float c = coc(texture(tDep, vUv).r);
+  float c = max(coc(texture(tDep, vUv).r), inside * maxR * 2.5);
   vec4 base = texture(tCol, vUv);
   if (c < 0.5) { o = base; return; }
   vec3 acc = base.rgb; float w = 1.0;
@@ -30,7 +30,9 @@ void main(){
     float k = clamp(cs / c, 0.0, 1.0);
     acc += texture(tCol, uv).rgb * k; w += k;
   }
-  o = vec4(acc / w, 1.0);
+  vec3 col = acc / w;
+  col = mix(col, vec3(0.05, 0.045, 0.04) + col * 0.15, inside * 0.85);   // ve hmotě: tma
+  o = vec4(col, 1.0);
 }`;
 
 export class Post {
@@ -39,7 +41,7 @@ export class Post {
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
       uniforms: { tCol: { value: null }, tDep: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.03 }, far: { value: 1000 },
-        nearF: { value: 0.2 }, farF: { value: 100 }, farR: { value: 500 }, maxR: { value: 3.5 } },
+        nearF: { value: 0.2 }, farF: { value: 100 }, farR: { value: 500 }, maxR: { value: 3.5 }, inside: { value: 0 } },
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.quad = new THREE.Mesh(g, this.mat); this.quad.frustumCulled = false;
@@ -55,9 +57,10 @@ export class Post {
     this.mat.uniforms.px.value.set(1 / v.x, 1 / v.y);
   }
   render(r, scene, camera) {
-    if (!this.enabled) { r.render(scene, camera); return; }
+    if (!this.enabled && !(this.inside > 0)) { r.render(scene, camera); return; }
     this.ensure(r);
-    const u = this.mat.uniforms; u.near.value = camera.near; u.far.value = camera.far;
+    const u = this.mat.uniforms; u.near.value = camera.near; u.far.value = camera.far; u.inside.value = this.inside || 0;
+    u.farR.value = this.enabled ? 500 : 1e9; u.nearF.value = this.enabled ? 0.2 : 0;
     u.maxR.value = 3.5 * this.rt.height / 900;     // stejný dojem při různém rozlišení
     const ar = r.info.autoReset; r.info.autoReset = false; r.info.reset();     // statistiky za scénu + průchod dohromady
     r.setRenderTarget(this.rt); r.render(scene, camera);

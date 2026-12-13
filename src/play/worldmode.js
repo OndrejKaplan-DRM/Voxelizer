@@ -207,6 +207,7 @@ export class WorldMode {
     for (const [e, x] of pl.events) this.onPlayerEvent(e, x);
     pl.events.length = 0;
     pl.applyCamera(this.camera, dt);
+    this.guardCamera(dt);
     if (this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3;
       this.shake *= Math.pow(0.02, dt);
@@ -263,6 +264,20 @@ export class WorldMode {
     // ukládání
     this.saveT += dt;
     if (this.dirtySave && this.saveT > 20) this.save();
+  }
+  // kamera nesmí skončit ve zdi: bez průchodu zdmi se hráč vyprostí a oko se stáhne k tělu; s průchodem (N) obraz ztmavne a rozmaže
+  guardCamera(dt) {
+    const pl = this.player, cam = this.camera.position;
+    let inside = solidAt(this.lod, cam.x, cam.y, cam.z);
+    if (inside && !pl.noclip) {
+      if (pl.unstick()) { pl.applyCamera(this.camera, 0); inside = solidAt(this.lod, cam.x, cam.y, cam.z); }
+      if (inside) {   // oko ve hmotě, tělo volné (schod, krčení): posunout oko po svislici k bezpečí
+        const base = pl.p.y + 0.15;
+        for (let y = cam.y; y >= base; y -= 0.02) if (!solidAt(this.lod, cam.x, y, cam.z)) { cam.y = y - 0.03; inside = false; break; }
+      }
+    }
+    this.inside = Math.max(0, Math.min(1, (this.inside || 0) + (inside ? dt * 6 : -dt * 4)));
+    this.post.inside = this.inside;
   }
   onPlayerEvent(e, x) {
     const p = this.player.p;

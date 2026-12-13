@@ -37,10 +37,16 @@ const R = await page.evaluate(() => {
   run({ jump: true }, 2); out.swimUp = { y: +p.p.y.toFixed(2), water: p.inWater, head: p.headWater };
   // létání
   reset(-20.25, 0.25); p.fly = true; run({ jump: true }, 1); out.fly = { y: +p.p.y.toFixed(2), fly: p.fly };
+  // uvíznutí ve hmotě: blok kolem hráče → vyprostí se nahoru
+  reset(90.25, 0.25); box(89.5, 10.24, -0.5, 91, 12.4, 1, B.kamen); p.applyCamera(w.camera, 0); w.guardCamera(0.1);
+  out.unstick = { p: p.p.toArray().map((q) => +q.toFixed(2)), ok: Math.hypot(p.p.x - 90.25, p.p.y - 10.24, p.p.z - 0.25) > 0.5 };
+  // průchod zdmi: kamera ve zdi → ztmavení
+  reset(95.25, 0.25); p.noclip = true; box(94.5, 10.24, -0.5, 96, 13, 1, B.kamen); p.applyCamera(w.camera, 0); w.guardCamera(0.5);
+  out.inside = +w.inside.toFixed(2); p.noclip = false;
   return out;
 });
 R.errs = errs.filter((e) => !e.includes('ReadPixels'));
-const ok = R.ground && R.step1.y > 10.44 && R.wall3.blocked && R.jump2.over && R.crouchEdge.safe && R.fall.y < 9.74 && R.sink.water && R.swimUp.y > R.sink.y && R.fly.y > 14.4 && !R.errs.length;
+const ok = R.ground && R.step1.y > 10.44 && R.wall3.blocked && R.jump2.over && R.crouchEdge.safe && R.fall.y < 9.74 && R.sink.water && R.swimUp.y > R.sink.y && R.fly.y > 14.4 && R.unstick.ok && R.inside > 0.5 && !R.errs.length;
 console.log(JSON.stringify(R), ok ? 'OK' : 'SELHALO');
 await browser.close(); srv.close();
 process.exit(ok ? 0 : 1);
