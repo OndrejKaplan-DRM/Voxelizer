@@ -6,7 +6,7 @@ export const PN2 = PN * PN, PN3 = PN * PN * PN;
 export const VS = 0.05;               // velikost voxelu nejjemnější úrovně (L0) v metrech
 export const LEVELS = 8;              // úrovně detailu: L = 0..7, voxel VS·2^L (5 cm … 6,4 m)
 export const lvlSize = (L) => VS * (1 << L);
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 
 // typy materiálů (paleta → typ)
 export const M_AIR = 0, M_SOLID = 1, M_WATER = 2, M_GLASS = 3, M_LEAVES = 4, M_EMIT = 5;
