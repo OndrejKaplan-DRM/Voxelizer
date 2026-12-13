@@ -82,6 +82,7 @@ export class Blasts {
     const R = 0.8 * k, Rf = 1.9 * k, Hmax = 12 * k;
     // kráter (generátor) + okamžitý přepočet upravených chunků u hráče
     wm.addCrater(x, y, z, R);
+    if (wm.animals) wm.animals.blast(x, y, z, R, kg);
     // záblesk
     this.flash = Math.min(1.6, 0.8 + k * 0.06);
     SHARED.flashP.value.set(x, y + Rf * 0.5, z); SHARED.flashR.value = Rf * 6;

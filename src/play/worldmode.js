@@ -14,6 +14,7 @@ import { Particles } from '../render/particles.js';
 import { Post } from '../render/post.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
+import { Animals } from './animals.js';
 import { Player } from './player.js';
 import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
@@ -44,6 +45,7 @@ export class WorldMode {
     this.post = new Post(); this.post.enabled = app.settings.dof !== false;
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, scene: this.scene, matO: this.matO, matT: this.matT, worldType: type, seed, q });
     this.player = new Player(this.lod);
+    this.animals = new Animals(this);
     const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
     this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
     this.brush = 8; this.block = 10;      // poloměr štětce kopání a hrana stavební kostky (ve voxelech = cm)
@@ -172,6 +174,13 @@ export class WorldMode {
     this.stream.dirtySel = true; this.dirtySave = true;
     return o;
   }
+  // úder do zvířete před kurzorem (má přednost před kopáním)
+  hitAnimal() {
+    const d = new THREE.Vector3(); this.camera.getWorldDirection(d);
+    const a = this.animals.pick(this.camera.position, d, 4.5); if (!a) return false;
+    const h = this.target(); if (h && h.dist != null && h.dist < Math.hypot(a.x - this.camera.position.x, a.z - this.camera.position.z) - 0.5) return false;
+    this.animals.hit(a); return true;
+  }
   // barvy úlomků: vzorek povrchu v okolí středu (před výbuchem)
   craterColors(x, y, z, R) {
     const out = [];
@@ -274,6 +283,7 @@ export class WorldMode {
     }
     if (locked && h) {
       this.digT -= dt; this.placeT -= dt;
+      if (IN.clicked[0] && this.hitAnimal()) this.digT = 0.35;
       if (IN.mouse[0] && this.digT <= 0) { this.dig(h); this.digT = IN.clicked[0] ? 0.25 : 0.2; }
       if (IN.mouse[2] && this.placeT <= 0) {
         this.placeT = IN.clicked[2] ? 0.25 : 0.2;
@@ -304,6 +314,7 @@ export class WorldMode {
     this.stream.update(this.camera, 4);
     this.parts.update(dt);
     this.blasts.update(dt); this.smoke.update(dt, this.camera);
+    this.animals.update(dt);
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i]; r.userData.t += dt; const t = r.userData.t;
       if (r.userData.flash) { r.scale.setScalar(1 + t * 14); r.material.opacity = Math.max(0, 0.9 - t * 4); }
@@ -369,7 +380,7 @@ export class WorldMode {
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera); }
-  dispose() { this.save(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); }
-  stats() { return { ...this.stream.stats, brush: this.brush, parts: this.parts.n, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
+  dispose() { this.save(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); }
+  stats() { return { ...this.stream.stats, brush: this.brush, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

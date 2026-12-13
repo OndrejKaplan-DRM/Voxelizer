@@ -1,4 +1,4 @@
-# Stav – 2026-12-13 (verze 0.3.0, etapa 1.6)
+# Stav – 2026-12-13 (verze 0.4.0, etapa 1.7)
 
 Hotovo:
 - Jádro: chunky 32³, paleta 4 096 barev (32 materiálů světa + 240 barev editoru + vlastní), greedy meshing s per-vertex AO a volbou úhlopříčky, 3 workery (Blob), záložní běh na hlavním vlákně, streamování s prioritou podle vzdálenosti a pohledu, omezené nahrávání na GPU (3 meshe/snímek), okamžitý přemesh po kopání.
@@ -39,3 +39,11 @@ Další etapa (E2): sourozenci (mřížka variant, posuvník variabilita), auto,
   - Testy t1, t2, t3 OK.
 
 Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91b599-4b2b-4f60-9d98-6f3858fce43e, soubory index.html + app.js); větev gh-pages = obsah dist/ (Pages musí zapnout Ondra v Settings → Pages, API je přes proxy blokované).
+- 0.4.0 (E1.7, podle Ondrova prvního dojmu):
+  - Detail s předstihem: výběr uzlů i kolem bodu kamera + rychlost·0,5 s, priorita jemných úrovní u hráče, výplň nitra chunku ve workeru (padfill.js), starý mesh zůstává do příchodu nového. Test t4: chůze 97 %, běh 92 % plného detailu.
+  - Kamera ve zdi: Player.unstick (vyproštění nahoru a do stran), stažení oka po svislici; s průchodem zdí (N) obraz ztmavne a rozmaže (post.js, uniform inside). Test v t2.
+  - Klávesová mapa src/ui/keymap.js (akce, výchozí klávesy, přemapování v Nastavení, Esc zruší, ⌫ vrátí). Nástroje: B blok, X TNT (znovu = 50/400/3 200 kg), V hůlka, M model; Dílna: X mazat, G hůlka.
+  - TNT (src/play/tnt.js, src/render/smoke.js): soudek 50 kg (šňůra 10 s), bedna 400 kg (20 s), paleta 3 200 kg (40 s); R ≈ 0,8·W^⅓ m (2,9 / 5,9 / 11,8 m). Kráter je tvarová operace generátoru (lod.ops, opBox/applyOps v gen.js), platí ve všech úrovních, ukládá se. Záblesk ve voxelovém shaderu (flashP/I/R), ohnivá koule, hřib (čepice jako valící se prstenec + sloupec), prstenec prachu, úlomky v barvách povrchu, střepiny, saze, tlaková vlna se zvukem zpožděným d/343, odhození a otřes hráče. Detonace 3 200 kg ~150 ms na hlavním vlákně (sandbox). Test t5.
+  - Dotyk (src/ui/touch.js): zapne se sám při prvním dotyku (Nastavení: samo/zap/vyp, citlivost). Svět: joystick (na okraji běh), tažení = pohled, klepnutí = stavět, podržení = kopat, 10 tlačítek. Dílna: 1 prst nástroj, 2 prsty otáčí/přibližují/naklání, 3 posouvají, dvojí klepnutí zaměří, podržení = opačná akce, lišta (panel, ruka, opak, zpět, znovu, výchozí). Úzké obrazovky: panel Dílny jako zásuvka; telefon na šířku má hotbar nahoře. Test t6 (telefon na výšku i šířku, tablet): ovládání 7–17 % plochy, střed volný, bez překryvů.
+  - Zvířata (src/play/animals.js): srnec (stáda po 4), vlk (smečka 3, lov s obklíčením, mršina), zajíc (kličkuje), havran (hejno 12, let, přistání, zobání). Hlad, žízeň (hledá břeh), únava a spánek podle denní doby (vlk spí v poledne), strach, výdrž, mláďata dorůstají. Plížení v podřepu zkracuje plachost na ~45 %. Výbuch zabíjí do 2,2 R a plaší do 35·W^⅓ m. Úder levým tlačítkem (2 rány). Vyhýbání se vodě a srázům. 4 volání kreslení, ~0,4 ms/snímek pro 30 zvířat. Test t7.
+  - Testy t1–t7 OK.
