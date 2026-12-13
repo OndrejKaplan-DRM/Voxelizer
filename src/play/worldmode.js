@@ -5,7 +5,7 @@ import { hash3 } from '../core/noise.js';
 const hash01 = (x, y, z) => hash3(x, y, z, 99);
 import { LodWorld } from '../core/lodworld.js';
 import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
-import { WORLDS, heightAt } from '../world/gen.js';
+import { WORLDS, heightAt, genChunk } from '../world/gen.js';
 import { LodStreamer } from '../world/lodstream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
 import { Sky } from '../render/sky.js';
@@ -31,6 +31,7 @@ export class WorldMode {
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, 1400);
     this.lod = new LodWorld({ yMin: W.yMin, yMax: W.yMax, below: B.tmavykamen });
     this.world = this.lod.L0;
+    this.lod.gen = (L, cx, cy, cz) => genChunk(type, seed, L, cx, cy, cz);
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
     this.sky = new Sky(this.scene);
     this.parts = new Particles(this.scene);
@@ -74,16 +75,16 @@ export class WorldMode {
     this.lod.flush();
     this.dirtySave = true;
   }
-  sphere(x, y, z, r, fn) { const R2 = r * r; for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const d = dx * dx + dy * dy + dz * dz; if (d <= R2) fn(x + dx, y + dy, z + dz, d / R2); } }
+  sphere(x, y, z, r, fn) { const R2 = r * r, ri = Math.ceil(r); for (let dz = -ri; dz <= ri; dz++) for (let dy = -ri; dy <= ri; dy++) for (let dx = -ri; dx <= ri; dx++) { const d = dx * dx + dy * dy + dz * dz; if (d <= R2) fn(x + dx, y + dy, z + dz, d / R2); } }
   target() {
     const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
-    return raycast(this.world, this.camera.position, dir, 6);
+    return raycast(this.lod.ray, this.camera.position, dir, 6);
   }
   slotItem() { return this.slots[this.sel]; }
   dig(h) {
     const v = h.v, r = this.brush;
     let n = 0;
-    this.sphere(h.x, h.y, h.z, r * 0.5 + 0.4, (x, y, z) => { const w = this.world.get(x, y, z); if (w && !(w === B.tmavykamen && y * VS < 0.5)) { if (this.edit(x, y, z, 0)) n++; } });
+    this.sphere(h.x, h.y, h.z, r * 0.5 + 0.4, (x, y, z) => { const w = this.lod.ray.get(x, y, z); if (w && !(w === B.tmavykamen && y * VS < 0.5)) { if (this.edit(x, y, z, 0)) n++; } });
     this.commit();
     if (!n) return;
     const c = (h.x + 0.5) * VS, cy = (h.y + 0.5) * VS, cz = (h.z + 0.5) * VS;
@@ -99,7 +100,7 @@ export class WorldMode {
     const p = this.player.p, hw = this.player.hw, isSolid = pal.mat[v] !== M_WATER;
     if (isSolid && x0 * VS < p.x + hw && (x0 + b) * VS > p.x - hw && y0 * VS < p.y + this.player.h && (y0 + b) * VS > p.y && z0 * VS < p.z + hw && (z0 + b) * VS > p.z - hw) return;
     let n = 0;
-    for (let z = z0; z < z0 + b; z++) for (let y = y0; y < y0 + b; y++) for (let x = x0; x < x0 + b; x++) { const w = this.world.get(x, y, z); if (!w || pal.mat[w] === M_WATER) { if (this.edit(x, y, z, v)) n++; } }
+    for (let z = z0; z < z0 + b; z++) for (let y = y0; y < y0 + b; y++) for (let x = x0; x < x0 + b; x++) { const w = this.lod.ray.get(x, y, z); if (!w || pal.mat[w] === M_WATER) { if (this.edit(x, y, z, v)) n++; } }
     this.commit();
     if (n) sfx(pal.mat[v] === M_WATER ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
   }
@@ -107,7 +108,7 @@ export class WorldMode {
     const cols = [];
     this.sphere(x, y, z, r, (X, Y, Z, d) => {
       if (d > 0.7 && hash01(X, Y, Z) < 0.35) return;
-      const v = this.world.get(X, Y, Z); if (!v || (v === B.tmavykamen && Y * VS < 0.5)) return;
+      const v = this.lod.ray.get(X, Y, Z); if (!v || (v === B.tmavykamen && Y * VS < 0.5)) return;
       if (this.edit(X, Y, Z, 0) && hash01(Z, X, Y) < 0.0015) cols.push([X, Y, Z, hexOf(v)]);
     });
     this.commit();

@@ -19,13 +19,14 @@ R.gens = await page.evaluate(() => {
 });
 await snap(page, 'test/out/editor_domek_undo.png');
 // Svět
+const tW = Date.now();
 await page.evaluate(() => window.__vox.app.startWorld('krajina', 1234));
 let ok = false;
 for (let i = 0; i < 400 && !ok; i++) {
   ok = await page.evaluate(() => { const v = window.__vox; v.step(1 / 30, 2); return v.app.world.spawned; });
   if (!ok) await page.waitForTimeout(150);
 }
-R.spawnS = (Date.now() - t0) / 1000;
+R.spawnS = (Date.now() - tW) / 1000;
 R.spawn = await page.evaluate(() => window.__vox.app.world.stats());
 // nechat dostreamovat a hráče dopadnout
 for (let i = 0; i < 60; i++) { await page.evaluate(() => window.__vox.step(1 / 30, 3)); await page.waitForTimeout(60); }
@@ -39,6 +40,8 @@ R.walk = await page.evaluate(() => {
   for (let i = 0; i < 180; i++) { p.update(1 / 60, { keys: k }); }
   return { moved: +Math.hypot(p.p.x - x0, p.p.z - z0).toFixed(2), y: +p.p.y.toFixed(2), ground: p.ground };
 });
+// dostreamovat okolí nové polohy
+for (let i = 0; i < 200; i++) { const ok = await page.evaluate(() => { const v = window.__vox, w = v.app.world; v.step(1 / 30, 2); w.stream.dirtySel = true; return w.stream.readyNear(); }); if (ok) break; await page.waitForTimeout(80); }
 // kopání a stavění
 R.dig = await page.evaluate(() => {
   const v = window.__vox, w = v.app.world;
@@ -50,10 +53,9 @@ R.dig = await page.evaluate(() => {
 });
 R.explode = await page.evaluate(() => {
   const v = window.__vox, w = v.app.world, p = w.player.p;
-  const x = Math.floor(p.x / 0.5) + 12, z = Math.floor(p.z / 0.5), y = Math.floor(p.y / 0.5) - 2;
-  let n0 = 0; for (let dz = -5; dz <= 5; dz++) for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (w.world.get(x + dx, y + dy, z + dz)) n0++;
-  w.explode(x, y, z, 5);
-  let n1 = 0; for (let dz = -5; dz <= 5; dz++) for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (w.world.get(x + dx, y + dy, z + dz)) n1++;
+  const VS = 0.05, x = Math.floor(p.x / VS) + 60, z = Math.floor(p.z / VS), y = Math.floor(p.y / VS) - 10;
+  const cnt = () => { let n = 0; for (let dz = -20; dz <= 20; dz++) for (let dy = -20; dy <= 20; dy++) for (let dx = -20; dx <= 20; dx++) if (w.world.get(x + dx, y + dy, z + dz)) n++; return n; };
+  const n0 = cnt(); w.explode(x, y, z, 24); const n1 = cnt();
   return { before: n0, after: n1, parts: w.parts.n };
 });
 for (let i = 0; i < 10; i++) { await page.evaluate(() => window.__vox.step(1 / 30, 1)); await page.waitForTimeout(50); }
@@ -61,5 +63,15 @@ await snap(page, 'test/out/world_explode.png');
 R.bank = await page.evaluate(() => window.__vox.bank());
 R.errs = errs.slice(0, 20);
 R.timeS = (Date.now() - t0) / 1000;
-console.log(JSON.stringify(R, null, 1));
+const bad = [];
+if (R.editor.fallback) bad.push('workery nejedou');
+if (!(R.walk.moved > 10)) bad.push('chůze ' + R.walk.moved);
+if (typeof R.dig !== 'object' || R.dig.after !== 0 || !R.dig.placed) bad.push('kopání/stavění ' + JSON.stringify(R.dig));
+if (!(R.explode.after < R.explode.before)) bad.push('výbuch nic neodstranil');
+if (!(R.spawnS < 60)) bad.push('spawn trval ' + R.spawnS + ' s');
+const E = errs.filter((e) => !e.includes('ReadPixels')); if (E.length) bad.push(...E.slice(0, 5));
+delete R.bank.byEv; R.errs = E;
+console.log(JSON.stringify(R));
+console.log(bad.length ? 'CHYBY: ' + bad.join(' | ') : 'OK');
+process.exitCode = bad.length ? 1 : 0;
 await browser.close(); srv.close();

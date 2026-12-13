@@ -22,6 +22,8 @@ export class LodWorld {
     this.yMin = yMin; this.yMax = yMax;
   }
   get edits() { return this.L0.edits; }
+  // adaptér pro paprsek: hodnota v L0 souřadnicích z nejjemnější načtené úrovně
+  get ray() { return this._ray || (this._ray = { get: (x, y, z) => Math.max(0, this.sample(x, y, z)) }); }
   // hodnota v L0 souřadnicích s návratem k hrubší úrovni, když jemná není načtená; -1 = nic načteno
   sample(x, y, z) {
     for (let L = 0; L < LEVELS; L++) {
@@ -48,6 +50,14 @@ export class LodWorld {
   }
   // úprava v L0 + promítnutí do hrubších úrovní (jen do načtených chunků)
   set0(x, y, z, v) {
+    // nenačtený chunk L0 se nejdřív vygeneruje synchronně (jinak by úprava vznikla ve „vzduchu“)
+    if (this.gen) {
+      const cx = Math.floor(x / CS), cy = Math.floor(y / CS), cz = Math.floor(z / CS);
+      if (cy >= this.L0.cyMin && cy <= this.L0.cyMax) {
+        const c = this.L0.ensure(cx, cy, cz);
+        if (c.state !== 2) { const g = this.gen(0, cx, cy, cz); c.data = g.data || null; c.uni = g.uni || 0; c.state = 2; c.ver++; c.edited = true; this.L0.edits.set(c.key, c); }
+      }
+    }
     if (!this.L0.set(x, y, z, v)) return false;
     (this._pend || (this._pend = new Set())).add(`${x >> 1},${y >> 1},${z >> 1}`);
     return true;

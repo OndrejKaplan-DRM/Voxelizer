@@ -19,7 +19,7 @@ function ctx(seed) {
 
 // výška terénu v metrech; detail = jemné nerovnosti (jen pro jemné úrovně)
 export function heightAt(world, seed, x, z, fine = true) {
-  if (world === 'plocha') return 10;
+  if (world === 'plocha') return 12.8;      // násobek 6,4 m: rovina sedí na mřížce všech úrovní
   const N = ctx(seed);
   const cont = N.a.fbm2(x / 900, z / 900, 3);
   const hills = N.b.fbm2(x / 190, z / 190, 5);
@@ -60,7 +60,7 @@ export function genChunk(world, seed, L, cx, cy, cz) {
     else if (h > 76) { top = B.snih; sub = B.kamen; }
     else if (slope > 1.1 || h > 62) { top = B.kamen; sub = B.kamen; }
     else { top = m > 0.25 ? B.trava2 : B.trava; sub = B.hlina; }
-    const vtop = Math.floor(h / s);                       // index voxelu s povrchem
+    const vtop = Math.round(h / s) - 1;                   // nejvyšší plný voxel (střed pod povrchem) → stejná výška ve všech úrovních
     const ys = Math.max(0, Math.floor((Math.max(h, sea) - oy) / s));
     const y1 = Math.min(CS - 1, ys);
     for (let y = 0; y <= y1; y++) {

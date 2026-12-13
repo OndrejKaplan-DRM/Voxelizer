@@ -28,6 +28,12 @@ export class LodStreamer {
     const dx = Math.max(x0 - p.x, 0, p.x - (x0 + s)), dy = Math.max(y0 - p.y, 0, p.y - (y0 + s)), dz = Math.max(z0 - p.z, 0, p.z - (z0 + s));
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
+  // pořadí práce: nejdřív okolí hráče (pod nohama, kolize), pak hrubé úrovně v záběru, pak zbytek
+  prio(c, p, inView) {
+    const d = this.dist(c, p);
+    if (c.L <= 1 && d < 4) return -20 + d;
+    return d / this.size(c.L) - c.L * 0.35 - (inView(c) ? 1 : 0);
+  }
   select(p) {
     const needed = new Set(), q = this.q;
     const visit = (L, cx, cy, cz) => {
@@ -168,14 +174,16 @@ export class LodStreamer {
     _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_m);
     const inView = (c) => { const s = this.size(c.L); _b.min.set(c.cx * s, c.cy * s, c.cz * s); _b.max.set(_b.min.x + s, _b.min.y + s, _b.min.z + s); return _fr.intersectsBox(_b); };
     // 1) generování
-    const maxGen = pool.size * 3;
-    if (pool.inflight() < maxGen) {
+    const maxGen = pool.size * 3, maxMesh = pool.size * 5;
+    this.gi = this.gi || 0; this.mi = this.mi || 0;
+    if (this.gi < maxGen) {
       const cand = [];
-      for (const c of this.needed) if (c.state === 0) cand.push([this.dist(c, p) / this.size(c.L) - c.L * 0.35 - (inView(c) ? 1 : 0), c]);
+      for (const c of this.needed) if (c.state === 0) cand.push([this.prio(c, p, inView), c]);
       cand.sort((a, b) => a[0] - b[0]);
-      for (let i = 0; i < cand.length && pool.inflight() < maxGen; i++) {
-        const c = cand[i][1]; c.state = 1;
+      for (let i = 0; i < cand.length && this.gi < maxGen; i++) {
+        const c = cand[i][1]; c.state = 1; this.gi++;
         pool.run({ t: 'gen', key: c.key, L: c.L, world: this.worldType, seed: this.seed, cx: c.cx, cy: c.cy, cz: c.cz }, null, (d) => {
+          this.gi--;
           const W = this.W(c.L);
           if (W.chunks.get(c.key) !== c) { if (c.state === 1) c.state = 0; return; }
           if (!c.edited) { c.data = d.data; c.uni = d.uni || 0; }
@@ -190,21 +198,21 @@ export class LodStreamer {
       }
     }
     // 2) meshing
-    if (this.meshQ.size && pool.inflight() < pool.size * 4) {
+    if (this.meshQ.size && this.mi < maxMesh) {
       const ready = [];
       for (const c of this.meshQ) {
         if (!this.needed.has(c)) { this.meshQ.delete(c); continue; }
         if (c.meshing || c.state !== 2) continue;
-        ready.push([this.dist(c, p) / this.size(c.L) - c.L * 0.35 - (inView(c) ? 1 : 0), c]);
+        ready.push([this.prio(c, p, inView), c]);
       }
       ready.sort((a, b) => a[0] - b[0]);
       for (const [, c] of ready) {
-        if (pool.inflight() >= pool.size * 4) break;
-        this.meshQ.delete(c); c.meshing = true;
+        if (this.mi >= maxMesh) break;
+        this.meshQ.delete(c); c.meshing = true; this.mi++;
         const P = this.W(c.L).padded(c, this.padBufs.pop() || new Uint16Array(PN3));
         const ver = c.ver;
         pool.run({ t: 'mesh', key: c.key, ver, P }, [P.buffer], (d) => {
-          c.meshing = false;
+          c.meshing = false; this.mi--;
           if (d.P && d.P.byteLength && this.padBufs.length < 16) this.padBufs.push(d.P);
           if (!this.needed.has(c)) return;
           if (c.ver !== ver) { this.meshQ.add(c); return; }
@@ -232,6 +240,11 @@ export class LodStreamer {
     this.stats.pending = 0; for (const c of this.needed) if (!this.ready(c)) this.stats.pending++;
   }
   // je okolí (L0 a L1 v dosahu) hotové?
-  readyNear() { for (const c of this.needed) if (c.L <= 1 && !this.ready(c) && this.dist(c, this.selPos) < 3) return false; return this.visible.size > 0; }
+  // je okolí (L0 a L1 do 3 m) hotové a stojí aspoň hrubá kulisa (všechny kořeny)?
+  readyNear() {
+    for (const c of this.needed) if (c.L <= 1 && !this.ready(c) && this.dist(c, this.selPos) < 3) return false;
+    for (const c of this.roots || []) if (!this.ready(c)) return false;
+    return this.visible.size > 0;
+  }
   dispose() { for (const W of this.lod.levels) for (const c of W.chunks.values()) this.drop(c); for (const G of this.groups.values()) this.dropGroup(G); this.scene.remove(this.group); }
 }
