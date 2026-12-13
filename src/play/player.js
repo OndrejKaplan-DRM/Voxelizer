@@ -14,6 +14,7 @@ export class Player {
     this.world = world;
     this.p = new THREE.Vector3(0, 60, 0);
     this.v = new THREE.Vector3();
+    this.hp = 100; this.dead = false; this.stun = 0; this.roll = 0;
     this.yaw = 0; this.pitch = 0;
     this.hw = P.hw; this.h = P.h;
     this.ground = false; this.fly = false; this.crouch = false; this.inWater = false; this.headWater = false;
@@ -51,10 +52,16 @@ export class Player {
     // horizontální rychlost k cíli
     const tx = wx * speed, tz = wz * speed;
     const k = Math.min(1, acc * dt / Math.max(1, speed));
-    this.v.x += (tx - this.v.x) * Math.min(1, k * 2.2);
-    this.v.z += (tz - this.v.z) * Math.min(1, k * 2.2);
+    if (this.stun > 0 || this.dead) {      // odhozený (výbuch) nebo mrtvý: bez řízení, jen tření o zem a odpor vzduchu
+      this.stun = Math.max(0, (this.stun || 0) - dt);
+      const fr = this.ground ? Math.exp(-4 * dt) : Math.exp(-0.15 * dt); this.v.x *= fr; this.v.z *= fr;
+      if (this.fly) this.fly = false;
+    } else {
+      this.v.x += (tx - this.v.x) * Math.min(1, k * 2.2);
+      this.v.z += (tz - this.v.z) * Math.min(1, k * 2.2);
+    }
     // vertikála
-    if (K.jumpPressed) this.jumpReq = this.t;
+    if (K.jumpPressed && !(this.stun > 0) && !this.dead) this.jumpReq = this.t;
     if (this.fly) {
       const up = (K.jump ? 1 : 0) - (K.crouch || K.down ? 1 : 0);
       this.v.y += (up * speed * 0.8 - this.v.y) * Math.min(1, dt * 10);
@@ -129,8 +136,9 @@ export class Player {
   }
   applyCamera(cam, dt) {
     const bobY = this.ground && !this.fly ? Math.sin(this.bob * Math.PI) * 0.035 : 0;
-    cam.position.set(this.p.x, this.p.y + this.eyeH - (this.camLag || 0) + bobY, this.p.z);
-    cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    if (this.dead) { this.eyeDrop = Math.min(this.eyeH - 0.25, (this.eyeDrop || 0) + dt * 3); this.roll += ((0.9) - this.roll) * Math.min(1, dt * 2); } else { this.eyeDrop = 0; this.roll *= Math.exp(-dt * 3); }
+    cam.position.set(this.p.x, this.p.y + this.eyeH - (this.camLag || 0) - (this.eyeDrop || 0) + bobY, this.p.z);
+    cam.rotation.set(this.pitch, this.yaw, this.roll || 0, 'YXZ');
     const fov = 72 + (this.running ? 8 : 0) + (this.fly && this.running ? 10 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix();
   }

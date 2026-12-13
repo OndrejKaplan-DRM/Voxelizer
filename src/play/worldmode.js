@@ -15,6 +15,9 @@ import { Post } from '../render/post.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
+import { Debris } from '../render/debris.js';
+import { WIND } from '../render/smoke.js';
+import { STRENGTH } from '../fx/blast.js';
 import { Player } from './player.js';
 import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
@@ -46,6 +49,8 @@ export class WorldMode {
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, scene: this.scene, matO: this.matO, matT: this.matT, worldType: type, seed, q });
     this.player = new Player(this.lod);
     this.animals = new Animals(this);
+    this.debris = new Debris(this.scene, (x, z, y) => this.animals.groundAt(x, z, y));
+    this.windA = hash01(seed, 3, 7) * Math.PI * 2; this.windS = 1 + hash01(seed, 5, 1) * 4;
     const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
     this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
     this.brush = 8; this.block = 10;      // poloměr štětce kopání a hrana stavební kostky (ve voxelech = cm)
@@ -166,13 +171,49 @@ export class WorldMode {
     sfx(dist > 40 ? 'explo.far' : 'explo.near', c, { vol: 1 });
     if (dist < 30) sfx('explo.debris', c, { vol: 0.7, delay: 0.25 });
   }
-  // kráter nálože: tvarová operace (střed v m, poloměr R m) pro všechny úrovně; upravené chunky L0 se přemeshují hned
-  addCrater(x, y, z, R) {
-    const o = { t: 'crater', x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3), R, seed: (Math.random() * 2 ** 31) >>> 0 };
-    const touched = this.lod.addOp(o, this.type, this.seed);
+  // výbuch W kg TNT na zemi: tvarová operace pro všechny úrovně (kráter, výhoz, stromy, ohoření) + stavby v upravených chuncích
+  addCrater(x, y, z, W, soil = 1) {
+    const o = { t: 'crater', x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3), W, soil, seed: (Math.random() * 2 ** 31) >>> 0 };
+    const bits = [], t0 = performance.now();
+    const touched = this.lod.addOp(o, this.type, this.seed, (v) => this.strengthOf(v), bits);
     for (const c of touched) if (this.stream.needed.has(c)) this.stream.remeshNow(c);
+    this.lod.flush();
+    // úlomky staveb: kousky odletí od středu rychlostí podle přetlaku
+    for (const [bx, by, bz, v, d] of bits) { const k = Math.min(40, 120 / (1 + d)), dx = (bx - x) / (d + 0.01), dy = (by - y) / (d + 0.01), dz = (bz - z) / (d + 0.01); this.debris.spawn(bx, by, bz, dx * k, dy * k + 3, dz * k, 0.04 + Math.random() * 0.1, hexOf(v), 700, 25); }
     this.stream.dirtySel = true; this.dirtySave = true;
+    this.lastCraterMs = performance.now() - t0;
     return o;
+  }
+  // pevnost materiálu proti přetlaku (kPa)
+  strengthOf(v) {
+    const T = this._str || (this._str = new Float32Array(65536).fill(STRENGTH.default));
+    if (!this._strInit) {
+      this._strInit = true;
+      const set = (names, val) => { for (const n of names) if (B[n] != null) T[B[n]] = val; };
+      set(['listi', 'listi_p', 'listi_s', 'jehlici', 'kvet_r', 'kvet_z', 'trava2'], STRENGTH.listi); set(['sklo', 'led'], STRENGTH.sklo);
+      set(['prkna', 'strecha'], STRENGTH.prkna); set(['kmen'], STRENGTH.kmen); set(['cihla'], STRENGTH.cihla);
+      set(['kamen', 'mramor', 'bridlice', 'tmavykamen'], STRENGTH.kamen); set(['zlato'], STRENGTH.zlato);
+      set(['hlina', 'pisek', 'snih', 'trava'], 90); set(['voda', 'lava'], 1e9); set(['lampa', 'krystal', 'oblak', 'bila', 'cerna'], 150);
+    }
+    return T[v];
+  }
+  // povrch pod náloží: skála kráter zmenší, písek zvětší
+  soilAt(x, y, z) {
+    const v = this.lod.sample(Math.floor(x / VS), Math.floor((y - 0.05) / VS), Math.floor(z / VS));
+    return v === B.kamen || v === B.tmavykamen || v === B.bridlice || v === B.mramor ? 0.55 : v === B.pisek ? 1.15 : 1;
+  }
+  // zdraví: zranění, smrt, návrat
+  hurt(dmg, cause) {
+    const pl = this.player; if (pl.dead || dmg <= 0) return;
+    pl.hp -= dmg; this.hurtT = this.t; this.app.ui.hp && this.app.ui.hp(pl.hp);
+    sfx(dmg > 40 ? 'player.hurt.big' : 'player.hurt', null, { vol: 0.7 });
+    if (pl.hp <= 0) { pl.hp = 0; pl.dead = true; this.deathCause = cause; this.deadT = this.t; this.app.ui.death && this.app.ui.death(cause); sfx('player.death', null, { vol: 0.8 }); }
+  }
+  respawn() {
+    const pl = this.player, W = WORLDS[this.type] || WORLDS.krajina;
+    pl.dead = false; pl.hp = 100; pl.stun = 0; pl.roll = 0; pl.v.set(0, 0, 0);
+    const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3; pl.p.set(sx, heightAt(this.type, this.seed, sx, sz) + 0.3, sz); pl.spawnAt(sx, sz);
+    this.app.ui.death && this.app.ui.death(null); this.app.ui.hp && this.app.ui.hp(100);
   }
   // úder do zvířete před kurzorem (má přednost před kopáním)
   hitAnimal() {
@@ -182,12 +223,17 @@ export class WorldMode {
     this.animals.hit(a); return true;
   }
   // barvy úlomků: vzorek povrchu v okolí středu (před výbuchem)
-  craterColors(x, y, z, R) {
-    const out = [];
-    for (let i = 0; i < 24 && out.length < 8; i++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * R;
+  // barvy vyvrženého materiálu: sloupce kráteru od povrchu do hloubky D po 8 cm, bez trávy, květin a listí
+  // (prach a hroudy jsou hlavně podloží, ne zelený povrch)
+  craterColors(x, y, z, R, D = R * 0.55) {
+    const out = [], skip = new Set([B.trava2, B.kvet_r, B.kvet_z]);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R * 0.8;
       const X = Math.floor((x + Math.cos(a) * r) / VS), Z = Math.floor((z + Math.sin(a) * r) / VS);
-      for (let Y = Math.floor((y + 1) / VS); Y > Math.floor((y - R) / VS); Y -= 4) { const v = this.lod.sample(X, Y, Z); if (v > 0) { out.push(hexOf(v)); break; } }
+      for (let Y = Math.floor((y + 0.5) / VS); Y > Math.floor((y - D) / VS); Y -= 8) {
+        const v = this.lod.sample(X, Y, Z);
+        if (v > 0 && !skip.has(v) && pal.mat[v] !== M_LEAVES && pal.mat[v] !== M_WATER) out.push(hexOf(v === B.trava ? B.hlina : v));
+      }
     }
     return out.length ? out : [0x6b5a44, 0x7a7a72];
   }
@@ -234,7 +280,7 @@ export class WorldMode {
     }
     // klávesy
     const inp = {
-      keys: locked ? {
+      keys: locked && !pl.dead ? {
         fwd: act('fwd'), back: act('back'), left: act('left'), right: act('right'),
         run: act('run'), crouch: act('crouch'), jump: act('jump'), jumpPressed: actHit('jump'), down: act('down') && pl.fly,
       } : {},
@@ -281,7 +327,8 @@ export class WorldMode {
         this.ghost.position.set((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS);
       }
     }
-    if (locked && h) {
+    if (pl.dead && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) this.respawn();
+    if (locked && h && !pl.dead) {
       this.digT -= dt; this.placeT -= dt;
       if (IN.clicked[0] && this.hitAnimal()) this.digT = 0.35;
       if (IN.mouse[0] && this.digT <= 0) { this.dig(h); this.digT = IN.clicked[0] ? 0.25 : 0.2; }
@@ -291,6 +338,7 @@ export class WorldMode {
         else if (it.k === 'tool' && it.id === 'tnt' && IN.clicked[2]) {
           const kg = it.kg || 50;
           if (this.blasts.charges.length >= 6) this.app.toast('Najednou můžou hořet nejvýš 6 náloží.');
+          else if (this.blasts.relight((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS)) this.app.toast('Nálož znovu zapálena.');
           else { this.blasts.place((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg, TNT[kg].fuse, this.player.yaw); this.app.toast(`TNT ${kg} kg položeno, šňůra hoří ${TNT[kg].fuse} s. Uteč!`); }
         }
         else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 70);
@@ -312,7 +360,11 @@ export class WorldMode {
     const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
     ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
     this.stream.update(this.camera, 4);
-    this.parts.update(dt);
+    this.parts.update(dt); this.debris.update(dt);
+    // vítr: směr a síla podle semínka, pomalé kolísání a nárazy
+    { const a = this.windA + Math.sin(this.t * 0.013) * 0.5, sp = this.windS * (0.75 + 0.25 * Math.sin(this.t * 0.07) + 0.15 * Math.sin(this.t * 0.31)); WIND.x = Math.cos(a) * sp; WIND.z = Math.sin(a) * sp; }
+    // zdraví se pomalu vrací
+    if (!pl.dead && pl.hp < 100 && this.t - (this.hurtT || -99) > 6) { pl.hp = Math.min(100, pl.hp + dt * 2); this.app.ui.hp && this.app.ui.hp(pl.hp); }
     this.blasts.update(dt); this.smoke.update(dt, this.camera);
     this.animals.update(dt);
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -347,7 +399,7 @@ export class WorldMode {
     const pos = { x: p.x, y: p.y, z: p.z };
     if (e === 'step') sfx(stepName, pos, { vol: under === B.trava || under === B.trava2 || under === B.pisek || under === B.snih ? 0.35 : 0.55, rate: this.player.crouch ? 0.9 : 1 });
     else if (e === 'jump') sfx('jump', pos, { vol: 0.5 });
-    else if (e === 'land') { sfx('land', pos, { vol: Math.min(1, x / 14) }); if (x > 9) this.parts.burst(p.x, p.y + 0.05, p.z, 10, under ? hexOf(under) : 0x888888, 2, 0.6, 0.08); }
+    else if (e === 'land') { sfx('land', pos, { vol: Math.min(1, x / 14) }); if (x > 13 && !this.player.inWater) this.hurt((x - 13) * 7, 'pád'); if (x > 9) this.parts.burst(p.x, p.y + 0.05, p.z, 10, under ? hexOf(under) : 0x888888, 2, 0.6, 0.08); }
     else if (e === 'splash') { sfx('hit.water', pos, { vol: 0.9 }); this.parts.burst(p.x, p.y + 0.5, p.z, 30, 0xbfe4ff, 4, 0.9, 0.08); }
     else if (e === 'swim') sfx('step.wet', pos, { vol: 0.35, rate: 0.7 });
     void m;
@@ -380,7 +432,7 @@ export class WorldMode {
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera); }
-  dispose() { this.save(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); }
-  stats() { return { ...this.stream.stats, brush: this.brush, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
+  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); }
+  stats() { return { ...this.stream.stats, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

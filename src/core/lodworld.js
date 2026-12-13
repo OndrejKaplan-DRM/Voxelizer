@@ -1,10 +1,10 @@
 // Svět s úrovněmi detailu: levels[L] = VoxelWorld s voxelem VS·2^L. Úpravy se dělají v L0 a postupně podvzorkují do všech
 // hrubších úrovní (L z L−1, většina z 8 buněk). Změněné buňky hrubších úrovní se drží jako „záplaty“, aby se po
 // přegenerování vzdáleného chunku vrátily (a ukládají se se světem).
-import { CS, CS2, CS3, LEVELS, PHYS_L, lvlSize, ckey, M_WATER, isSolidType } from './const.js';
+import { CS, CS2, CS3, LEVELS, PHYS_L, lvlSize, ckey, ckeyX, ckeyY, ckeyZ, M_WATER, isSolidType } from './const.js';
 import { VoxelWorld } from './world.js';
 import { pal } from './palette.js';
-import { opBox, applyOps } from '../world/gen.js';
+import { opBox, opNear, applyOps, blastStructures } from '../world/gen.js';
 
 
 export class LodWorld {
@@ -37,26 +37,37 @@ export class LodWorld {
   }
   // nová operace: upravené chunky L0 se přepočítají hned, záplaty v dosahu zahodit, ostatní chunky všech úrovní přegenerovat
   // po načtení uložených operací: už vygenerované chunky (ne upravené) se vygenerují znovu
+  // chunk v obálce výbuchu: podzemní plné mimo kráter a vzduch bez země pod sebou se nepřegenerovávají (ušetří ~60 % práce)
+  needsRegen(W, c, o, sz) {
+    if (c.data) return true;
+    if (c.uni !== 0) return opNear(o, c.cx * sz, c.cz * sz, sz);
+    const n = W.chunks.get(ckey(c.cx, c.cy - 1, c.cz));
+    return !!(n && (n.data || n.uni !== 0));
+  }
   markRegen(o) {
     const b = opBox(o);
     for (let L = 0; L < LEVELS; L++) {
       const W = this.levels[L], sz = CS * lvlSize(L);
-      for (const c of W.chunks.values()) if (c.state === 2 && !c.edited && (c.cx + 1) * sz > b[0] && c.cx * sz < b[3] && (c.cy + 1) * sz > b[1] && c.cy * sz < b[4] && (c.cz + 1) * sz > b[2] && c.cz * sz < b[5]) c.regen = true;
+      for (const c of W.chunks.values()) if (c.state === 2 && !c.edited && (c.cx + 1) * sz > b[0] && c.cx * sz < b[3] && (c.cy + 1) * sz > b[1] && c.cy * sz < b[4] && (c.cz + 1) * sz > b[2] && c.cz * sz < b[5] && this.needsRegen(W, c, o, sz)) c.regen = true;
     }
   }
-  addOp(o, world, seed) {
+  // nový výbuch: chunky všech úrovní v obálce se přegenerují (staré zůstanou vidět, dokud nedorazí nová), záplaty v dosahu
+  // se zahodí, upravené chunky L0 se přepočítají hned (kráter + stavby podle pevnosti). Prochází jen existující chunky.
+  addOp(o, world, seed, strengthOf, debris) {
     this.ops.push(o);
     const b = opBox(o), touched = [];
+    const hit = (cx, cy, cz, sz) => (cx + 1) * sz > b[0] && cx * sz < b[3] && (cy + 1) * sz > b[1] && cy * sz < b[4] && (cz + 1) * sz > b[2] && cz * sz < b[5];
     for (let L = 0; L < LEVELS; L++) {
       const W = this.levels[L], sz = CS * lvlSize(L);
-      const c0x = Math.floor(b[0] / sz), c1x = Math.floor(b[3] / sz), c0y = Math.max(W.cyMin, Math.floor(b[1] / sz)), c1y = Math.min(W.cyMax, Math.floor(b[4] / sz)), c0z = Math.floor(b[2] / sz), c1z = Math.floor(b[5] / sz);
-      for (let cz = c0z; cz <= c1z; cz++) for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
-        const k = ckey(cx, cy, cz);
-        if (L > 0) this.patch[L].delete(k);
-        const e = L === 0 ? W.edits.get(k) : null;
-        if (e) { if (!e.data) { e.data = new Uint16Array(CS3); if (e.uni) e.data.fill(e.uni); } if (applyOps(e.data, world, seed, lvlSize(0), cx * sz, cy * sz, cz * sz, [o])) { e.ver++; W.dirty(e); touched.push(e); } continue; }
-        const c = W.chunks.get(k);
-        if (c && c.state === 2) c.regen = true;   // stará data i mesh zůstanou vidět, dokud nedorazí nová
+      if (L > 0) for (const k of [...this.patch[L].keys()]) if (hit(ckeyX(k), ckeyY(k), ckeyZ(k), sz)) this.patch[L].delete(k);
+      for (const c of W.chunks.values()) if (c.state === 2 && !c.edited && hit(c.cx, c.cy, c.cz, sz) && this.needsRegen(W, c, o, sz)) c.regen = true;
+      if (L === 0) for (const e of W.edits.values()) {
+        if (!hit(e.cx, e.cy, e.cz, sz)) continue;
+        if (!e.data) { e.data = new Uint16Array(CS3); if (e.uni) e.data.fill(e.uni); }
+        const ox = e.cx * sz, oy = e.cy * sz, oz = e.cz * sz;
+        let n = applyOps(e.data, world, seed, lvlSize(0), ox, oy, oz, [o]);
+        if (strengthOf) n += blastStructures(e.data, world, seed, lvlSize(0), ox, oy, oz, o, strengthOf, debris);
+        if (n) { e.ver++; W.dirty(e); touched.push(e); }
       }
     }
     return touched;

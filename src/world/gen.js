@@ -3,7 +3,8 @@
 import { CS, CS2, CS3, lvlSize } from '../core/const.js';
 import { B } from '../core/palette.js';
 import { makeNoise, hash3 } from '../core/noise.js';
-import { treePrims, rasterTree } from './trees.js';
+import { treePrims, rasterTree, primBox } from './trees.js';
+import { blastInfo, overpressure, rng, rangeAt } from '../fx/blast.js';
 
 export const WORLDS = {
   krajina: { name: 'Krajina', yMin: -8, yMax: 140, sea: 20.48, spawn: [0, 0] },
@@ -34,7 +35,7 @@ function moist(seed, x, z) { return ctx(seed).c.fbm2(x / 450 + 50, z / 450 - 50,
 // výsledek: { data } nebo { uni } (celý chunk stejný; 0 = vzduch)
 // vstupní bod: základní generování + tvarové operace (krátery) – ops = [{t:'crater', x,y,z, R, seed}] v metrech
 export function genChunk(world, seed, L, cx, cy, cz, ops) {
-  const r = genBase(world, seed, L, cx, cy, cz);
+  const r = genBase(world, seed, L, cx, cy, cz, ops);
   if (!ops || !ops.length) return r;
   const s = lvlSize(L), size = CS * s;
   let data = r.data;
@@ -46,54 +47,143 @@ export function genChunk(world, seed, L, cx, cy, cz, ops) {
   if (same) return { uni: first };
   return any ? { data } : { uni: 0 };
 }
-// obálka operace (pro výběr chunků): [x0,y0,z0,x1,y1,z1]
-export function opBox(o) { const R = o.R; return [o.x - R * 3.2, o.y - R * 0.8, o.z - R * 3.2, o.x + R * 3.2, o.y + R * 2.5 + 30, o.z + R * 3.2]; }
-// kráter z povrchového výbuchu: mísa hloubky ~0,45 R s nepravidelným okrajem, val do 1,4 R, smetené stromy do 1,7 R,
-// ohořelý povrch a listí do ~3 R. Hrubé a náhodné: tvar je ze šumu v metrech, takže sedí ve všech úrovních stejně.
+// --- výbuchy: tvarové operace (ops) ---
+// Operace výbuchu {t:'crater', x,y,z (střed nálože na zemi, m), W (kg TNT), soil, seed}. Fyzika viz src/fx/blast.js.
+// Jedna operace se uplatní ve všech úrovních detailu: terén (kráter, val, výhoz, ohoření) v applyOps po sloupcích,
+// stromy v genBase přímo na primitivech (vyvrácení, zlomení s padlým kmenem, otrhání listí, ohoření) – nic se nepočítá po voxelech
+// celé koule, takže i 3 200 kg (účinek na stromy do ~200 m) stojí jen přegenerování dotčených chunků.
+const OPI = new Map();
+export function opInfo(o) {
+  if (o._i) return o._i;
+  const key = o.seed + ':' + o.W + ':' + o.x + ':' + o.z; let I = OPI.get(key); if (I) { Object.defineProperty(o, '_i', { value: I, enumerable: false, configurable: true }); return I; }
+  const W = o.W || Math.pow((o.R || 2.9) / 0.8, 3), b = blastInfo(W, o.soil || 1), R = rng((o.seed >>> 0) || 1);
+  // asymetrie: harmonické okraje, protažení a mírný posun dna
+  const harm = []; for (let i = 2; i <= 5; i++) harm.push([i, (R() - 0.5) * 0.22 / (i - 1), R() * Math.PI * 2]);
+  I = { W, b, Rc: b.crater.R, D: b.crater.depth, lip: b.crater.lip, ej: b.crater.ejecta, fb: b.fireball.R,
+    harm, el: 1 + R() * 0.12, ea: R() * Math.PI, sx: (R() - 0.5) * 0.15 * b.crater.R, sz: (R() - 0.5) * 0.15 * b.crater.R,
+    rTree: b.ranges.leaves, terr: Math.max(b.crater.ejecta * 1.25, b.fireball.R * 1.5) };
+  if (OPI.size > 200) OPI.clear();
+  OPI.set(key, I); Object.defineProperty(o, '_i', { value: I, enumerable: false, configurable: true }); return I;
+}
+// obálka operace (pro výběr chunků): [x0,y0,z0,x1,y1,z1] – stromy sahají nejdál
+// obálka účinku: vodorovně dosah na stromy (10 kPa), svisle i terén níž a výš ve svahu (sklon do ~1 : 2)
+export function opBox(o) { const I = opInfo(o), r = Math.max(I.terr, I.rTree), v = 0.5 * r; return [o.x - r, o.y - I.D - 1.5 - v, o.z - r, o.x + r, o.y + 45 + v, o.z + r]; }
+// má se chunk (krychle x0..x0+sz) po výbuchu přegenerovat? Plný podzemní mimo kráter a výhoz ne, vzduch jen nad povrchem
+// (spadlý kmen, výhoz) – rozhoduje volající podle sousedů; tady jen vodorovná vzdálenost od středu
+export function opNear(o, x0, z0, sz) { const I = opInfo(o), dx = Math.max(0, x0 - o.x, o.x - x0 - sz), dz = Math.max(0, z0 - o.z, o.z - z0 - sz); return Math.hypot(dx, dz) <= I.terr; }
+function craterR(I, dx, dz) {
+  const ang = Math.atan2(dz, dx); let f = 1;
+  for (const [n, a, ph] of I.harm) f += a * Math.cos(n * ang + ph);
+  const c = Math.cos(ang - I.ea); f *= 1 + (I.el - 1) * c * c;
+  return f;
+}
+// přetlak [kPa] ve vzdálenosti d od operace
+export const opP = (o, d) => { const I = opInfo(o); return overpressure(Math.max(0.05, d) / I.b.k); };
 export function applyOps(data, world, seed, s, ox, oy, oz, ops) {
   let n = 0;
   const fine = s <= 0.08;
   for (const o of ops) {
     if (o.t !== 'crater') continue;
-    const b = opBox(o); if (ox > b[3] || ox + CS * s < b[0] || oy > b[4] || oy + CS * s < b[1] || oz > b[5] || oz + CS * s < b[2]) continue;
-    const R = o.R, D = R * 0.45, N = ctx(o.seed >>> 0 || 1);
+    const I = opInfo(o), T = I.terr;
+    if (ox > o.x + T || ox + CS * s < o.x - T || oz > o.z + T || oz + CS * s < o.z - T || oy > o.y + 45 + 0.5 * T || oy + CS * s < o.y - I.D - 1.5 - 0.5 * T) continue;
+    const N = ctx((o.seed >>> 0) || 1), Rc = I.Rc;
     for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-      const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s, dx = wx - o.x, dz = wz - o.z;
-      const ang = Math.atan2(dz, dx);
-      const jag = 1 + 0.16 * N.a.n2(Math.cos(ang) * 1.7 + 3, Math.sin(ang) * 1.7) + 0.06 * N.b.n2(dx / (R * 0.3), dz / (R * 0.3));
-      const r = Math.sqrt(dx * dx + dz * dz) / (R * jag);
-      if (r > 3.2) continue;
-      const h = Math.min(o.y, heightAt(world, seed, wx, wz, fine)), h0 = o.y;
-      // nová výška povrchu v tomto sloupci
-      let floor = Infinity, rim = 0;
-      if (r < 1) floor = h0 - D * (1 - r * r) * (0.85 + 0.3 * N.c.n2(dx / (R * 0.4), dz / (R * 0.4)) * 0.5);
-      else if (r < 1.4) rim = R * 0.11 * (1 - ((r - 1) / 0.4) ** 2) * (0.7 + 0.6 * hash3(Math.floor(wx / 0.5), 3, Math.floor(wz / 0.5), o.seed));
-      const sweep = r < 1.7;                      // vše nad terénem (stromy, stavby) smeteno
-      const charP = r < 1 ? 0.9 : Math.max(0, 1 - (r - 1) / 2.2);   // pravděpodobnost ohoření povrchu
+      const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s, dx = wx - o.x, dz = wz - o.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d > T) continue;
+      const f = craterR(I, dx, dz) * (1 + 0.06 * N.b.n2(dx / (Rc * 0.35), dz / (Rc * 0.35)));
+      const r = d / (Rc * f);                               // poměrná vzdálenost od středu kráteru
+      const h = Math.min(o.y + 0.5, heightAt(world, seed, wx, wz, fine));
+      // dno: miska (profil ~ 1 − r²·⁵), střed mírně posunutý, hrubé hroudy po 15–25 cm
+      let floor = Infinity;
+      if (r < 1) {
+        const qx = dx - I.sx * (1 - r), qz = dz - I.sz * (1 - r), rr = Math.sqrt(qx * qx + qz * qz) / (Rc * f);
+        const clod = (hash3(Math.floor(wx / 0.2), 5, Math.floor(wz / 0.2), o.seed) - 0.5) * Math.min(0.25, I.D * 0.12);
+        floor = o.y - I.D * Math.max(0, 1 - Math.pow(Math.min(1, rr), 2.5)) * (0.9 + 0.2 * N.c.n2(dx / (Rc * 0.5), dz / (Rc * 0.5))) + clod;
+      }
+      // val a výhoz: výška lip na okraji, dál ∝ (r)^-3, za souvislým výhozem jen roztroušené hroudy
+      let add = 0;
+      if (r >= 1) {
+        const re = d / I.ej;
+        add = I.lip * Math.pow(r, -3) * (0.6 + 0.8 * hash3(Math.floor(wx / 0.3), 3, Math.floor(wz / 0.3), o.seed));
+        if (r > 1 && re > 1) add = hash3(Math.floor(wx / 0.25), 9, Math.floor(wz / 0.25), o.seed) < 0.08 / (re * re) ? 0.1 + 0.15 * hash3(Math.floor(wx / 0.25), 4, Math.floor(wz / 0.25), o.seed) : 0;
+        if (add < s * 0.5) add = 0;
+      }
+      // ohoření: ohnivá koule spálí trávu a povrch, okraj náhodně
+      const burn = d < I.fb * 0.9 ? 1 : Math.max(0, 1 - (d - I.fb * 0.9) / (I.fb * 0.6));
+      const P = r < 1 ? 1e4 : opP(o, d);
       for (let y = 0; y < CS; y++) {
         const wy = oy + (y + 0.5) * s, i = x + y * CS + z * CS2, v = data[i];
         if (r < 1) {
-          if (wy > floor && v) { data[i] = 0; n++; continue; }
-          if (wy > floor - Math.max(s, 0.25) && v && wy <= floor) { data[i] = hash3(Math.floor(wx / 0.2), Math.floor(wy / 0.2), Math.floor(wz / 0.2), o.seed) < 0.6 ? B.cerna : B.tmavykamen; n++; }
+          if (wy > floor && v && v !== B.voda) { data[i] = wy <= (WORLDS[world] || {}).sea ? B.voda : 0; n++; continue; }
+          if (v && wy <= floor && wy > floor - Math.max(s, 0.3)) { const q = hash3(Math.floor(wx / 0.15), Math.floor(wy / 0.15), Math.floor(wz / 0.15), o.seed); data[i] = q < 0.45 ? B.cerna : q < 0.75 ? B.tmavykamen : B.hlina; n++; }
           continue;
         }
-        if (sweep && wy > h + rim + s && v) { data[i] = 0; n++; continue; }
-        if (rim > 0 && wy > h && wy <= h + rim && !v) { data[i] = hash3(Math.floor(wx / 0.15), Math.floor(wy / 0.15), Math.floor(wz / 0.15), o.seed) < 0.35 ? B.cerna : B.hlina; n++; continue; }
-        // ohořelé okolí: povrchová vrstva a listí
-        if (v && charP > 0) {
-          const top = wy > h + rim - Math.max(s, 0.12) && wy <= h + rim + s;
-          const leaf = v === B.listi || v === B.listi_p || v === B.listi_s || v === B.jehlici;
-          if ((top || leaf) && hash3(Math.floor(wx / 0.1), Math.floor(wy / 0.1), Math.floor(wz / 0.1), o.seed + 7) < charP) {
-            data[i] = leaf ? (hash3(Math.floor(wx / 0.3), 1, Math.floor(wz / 0.3), o.seed) < 0.5 && r < 2.2 ? 0 : B.cerna) : (hash3(Math.floor(wx / 0.08), 2, Math.floor(wz / 0.08), o.seed) < 0.5 ? B.cerna : B.bridlice); n++;
-          }
+        // nad terénem: tráva a drobnosti smetené do ~P 20 kPa, spálené v ohnivé kouli
+        if (v && wy > h + s * 0.5 && wy < h + 0.2 && (v === B.trava2 || v === B.kvet_r || v === B.kvet_z) && (P > 20 || hash3(Math.floor(wx / 0.04), 1, Math.floor(wz / 0.04), o.seed) < burn)) { data[i] = 0; n++; continue; }
+        if (add > 0 && !v && wy > h && wy <= h + add) { const q = hash3(Math.floor(wx / 0.12), Math.floor(wy / 0.12), Math.floor(wz / 0.12), o.seed); data[i] = q < 0.25 * burn ? B.spalenina : q < 0.33 ? B.kamen : B.hlina; n++; continue; }
+        if (v && burn > 0 && wy <= h + add && wy > h + add - Math.max(s, 0.1)) {
+          // ohoření v souvislých skvrnách (šum ~0,7 m + jemná zrnitost), uvnitř koule saze, ke kraji ohořelá zem a popel
+          const q = 0.5 + 0.5 * N.b.n2(wx / 0.7, wz / 0.7) * 0.8 + (hash3(Math.floor(wx / 0.06), 2, Math.floor(wz / 0.06), o.seed) - 0.5) * 0.3;
+          if (q < burn * 1.05) { const c = hash3(Math.floor(wx / 0.25), 6, Math.floor(wz / 0.25), o.seed); data[i] = d < I.fb * 0.45 ? (c < 0.55 ? B.cerna : B.spalenina) : (c < 0.7 ? B.spalenina : c < 0.85 ? B.popel : B.cerna); n++; }
         }
       }
     }
   }
   return n;
 }
+// stavby hráče (jen v upravených chuncích, na hlavním vlákně): voxel nad terénem se uvolní, když místní přetlak překročí
+// pevnost materiálu (kPa, ±35 % náhodně po 5 cm buňkách). Vrací počet změn; seznam uvolněných vzorků pro úlomky do out.
+export function blastStructures(data, world, seed, s, ox, oy, oz, o, strengthOf, out) {
+  const I = opInfo(o); let n = 0;
+  const reach = rangeAt(5, I.W);   // za 5 kPa nepovolí ani sklo
+  if (ox > o.x + reach || ox + CS * s < o.x - reach || oz > o.z + reach || oz + CS * s < o.z - reach) return 0;
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s, h = heightAt(world, seed, wx, wz, true);
+    for (let y = 0; y < CS; y++) {
+      const i = x + y * CS + z * CS2, v = data[i]; if (!v) continue;
+      const wy = oy + (y + 0.5) * s; if (wy < h + 0.02) continue;
+      const d = Math.hypot(wx - o.x, wy - o.y, wz - o.z), P = opP(o, d);
+      const k = 0.65 + 0.7 * hash3(Math.floor(wx / 0.05), Math.floor(wy / 0.05), Math.floor(wz / 0.05), o.seed);
+      if (P > strengthOf(v) * k) { data[i] = 0; n++; if (out && out.length < 400 && hash3(x, y, z, o.seed + n) < 0.02) out.push([wx, wy, wz, v, d]); }
+      else if (d < I.fb && hash3(Math.floor(wx / 0.04), Math.floor(wy / 0.04), Math.floor(wz / 0.04), o.seed + 3) < 0.5 * (1 - d / I.fb)) { data[i] = B.cerna; n++; }
+    }
+  }
+  return n;
+}
+// stromy v dosahu výbuchů: P > 140 kPa rozmetán (pahýl), > 50 zlomen (padlý kmen od středu), > 20 bez listí, > 10 otrhaný,
+// v ohnivé kouli ohořelý. Vrací false = strom nekreslit.
+function blastTree(T, ops, tx, ty, tz, seed, sea) {
+  let P = 0, best = null, fbHit = 0;
+  for (const o of ops) { if (o.t !== 'crater') continue; const I = opInfo(o), d = Math.hypot(tx - o.x, tz - o.z); if (d > I.rTree) continue; const p = opP(o, d); if (p > P) { P = p; best = o; } if (d < I.fb * 1.2) fbHit = Math.max(fbHit, 1 - d / (I.fb * 1.2)); if (d < I.Rc * 1.1) return false; }
+  if (!best || P < 9) return true;
+  const R = rng(seed ^ 0x5bd1e995), away = Math.atan2(tx - best.x, tz - best.z) + (R() - 0.5) * 0.5;
+  const wood = T.P[0].v, burnt = B.cerna, leaf = (T.P.find((p) => p.t !== 0) || {}).v || B.listi;
+  if (P > 140 * (0.8 + R() * 0.4)) {                 // rozmetán: zbude roztříštěný pahýl
+    const h = 0.2 + R() * 0.7; const c = T.P[0];
+    T.P = [{ t: 0, ax: c.ax, ay: c.ay, az: c.az, bx: c.ax, by: ty + h, bz: c.az, r0: c.r0, r1: c.r0 * 0.7, v: fbHit > 0.2 ? burnt : wood }];
+  } else if (P > 50 * (0.75 + R() * 0.5)) {          // zlomen: pahýl 1–3 m a kmen ležící od výbuchu
+    const c = T.P[0], hs = Math.min(T.H * 0.4, 0.8 + R() * 2.2), L = Math.max(1, T.top - ty - hs + 1);
+    const ex = tx + Math.sin(away) * L, ez = tz + Math.cos(away) * L;
+    const r0 = c.r0 * 0.85, r1 = c.r1;
+    T.P = [{ t: 0, ax: c.ax, ay: c.ay, az: c.az, bx: tx, by: ty + hs, bz: tz, r0: c.r0, r1: c.r0 * 0.8, v: wood },
+      { t: 0, ax: tx + Math.sin(away) * 0.4, ay: ty + r0, az: tz + Math.cos(away) * 0.4, bx: ex, by: ty + r1 + 0.1, bz: ez, r0, r1, v: fbHit > 0.3 ? burnt : wood }];
+    if (P < 90 && R() < 0.6) T.P.push({ t: 1, x: ex, y: ty + 0.9, z: ez, r: 1.2 + R(), v: fbHit > 0.2 ? burnt : leaf, holes: 0.6 });
+  } else {                                             // stojí: větve zůstanou, listí ubude
+    const strip = P > 20 ? 1 : (P - 9) / 11;
+    T.P = T.P.filter((p) => !(p.t !== 0 && p.r < 0.15));   // plody
+    for (const p of T.P) if (p.t !== 0) {
+      p.holes = 1 - (1 - (p.holes || 0.1)) * (1 - strip * 0.95);
+      if (strip >= 1) p.r *= 0.35;
+      if (fbHit > 0) p.v = burnt;
+    }
+    if (strip >= 1) T.P = T.P.filter((p) => p.t === 0 || R() < 0.3);
+    if (fbHit > 0.3) for (const p of T.P) if (p.t === 0) p.v = burnt;
+  }
+  T.box = primBox(T.P);
+  return true;
+}
 
-function genBase(world, seed, L, cx, cy, cz) {
+function genBase(world, seed, L, cx, cy, cz, ops) {
   const W = WORLDS[world] || WORLDS.krajina;
   const s = lvlSize(L), size = CS * s;
   const ox = cx * size, oy = cy * size, oz = cz * size;
@@ -163,7 +253,7 @@ function genBase(world, seed, L, cx, cy, cz) {
       if (!data[i]) filled++;
       data[i] = v;
     };
-    const CELL = 3.5, M = 6.5;
+    const CELL = 3.5, M = ops && ops.length ? 26 : 6.5;   // padlé kmeny sahají dál
     const c0x = Math.floor((ox - M) / CELL), c1x = Math.floor((ox + size + M) / CELL);
     const c0z = Math.floor((oz - M) / CELL), c1z = Math.floor((oz + size + M) / CELL);
     for (let gz = c0z; gz <= c1z; gz++) for (let gx = c0x; gx <= c1x; gx++) {
@@ -174,7 +264,7 @@ function genBase(world, seed, L, cx, cy, cz) {
       const tx = (gx + hash3(gx, 1, gz, seed)) * CELL, tz = (gz + hash3(gx, 2, gz, seed)) * CELL;
       const h = heightAt(world, seed, tx, tz, true);
       if (h <= sea + 0.6 || h > 70) continue;
-      if (h + 16 < oy || h - 1 > oy + size) continue;
+      if (h + 26 < oy || h - 1 > oy + size) continue;
       const slope = (Math.abs(heightAt(world, seed, tx + 1, tz, false) - h) + Math.abs(heightAt(world, seed, tx, tz + 1, false) - h));
       if (slope > 1.3) continue;
       const m = moist(seed, tx, tz), sp0 = hash3(gx, 4, gz, seed);
@@ -186,6 +276,7 @@ function genBase(world, seed, L, cx, cy, cz) {
       if (s >= 1.2 && sp === 'ker') continue;
       const tseed = ((gx * 73856093) ^ (gz * 19349663) ^ seed) >>> 0;
       const T = treePrims(tx, h - 0.05, tz, sp, tseed, 0.35);
+      if (ops && ops.length && !blastTree(T, ops, tx, h - 0.05, tz, tseed, sea)) continue;
       if (s >= 2.5 && T.H < 10) continue;   // v dálce drobné stromy nekreslit
       rasterTree(T, s, vx0, vy0, vz0, vx0 + CS, vy0 + CS, vz0 + CS, put, tseed);
     }

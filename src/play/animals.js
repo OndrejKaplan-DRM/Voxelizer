@@ -9,6 +9,7 @@ import { heightAt, WORLDS } from '../world/gen.js';
 import { pal, B } from '../core/palette.js';
 import { VS, M_WATER } from '../core/const.js';
 import { sfx } from '../audio/audio.js';
+import { humanEffect, blastInfo } from '../fx/blast.js';
 
 // díl: [kloub, velikost xyz, střed vůči kloubu, barva]; kloub: [pivot xyz]
 const SP = {
@@ -128,6 +129,16 @@ export class Animals {
       if (d < R * 2.2) { this.kill(a, Math.atan2(a.x - x, a.z - z), 8 / (1 + d)); continue; }
       if (d < 35 * k) { a.fear = 1; a.threat = { x, z, t: 25 }; a.tired = 0; }
     }
+  }
+  // čelo rázové vlny dorazilo ke zvířeti: smrt podle přetlaku (plíce, menší tvor = citlivější), odhození, panika
+  blastHit(a, x, y, z, d, kg) {
+    if (!this.list.includes(a)) return;
+    const k = Math.cbrt(kg), body = { srnec: [0.45, 30], vlk: [0.4, 40], zajic: [0.06, 3.5], havran: [0.03, 0.5] }[a.sp];
+    const h = humanEffect(d, kg, { CdA: body[0], m: body[1] }), dir = Math.atan2(a.x - x, a.z - z);
+    const small = a.sp === 'zajic' || a.sp === 'havran' ? 1.6 : 1;
+    if (!a.dead && (h.lung * small > 0.5 + Math.random() * 0.8 || d < blastInfo(kg).fireball.R)) { this.kill(a, dir, Math.min(50, h.v)); return; }
+    if (h.v > 0.8) { a.vx = Math.sin(dir) * h.v; a.vz = Math.cos(dir) * h.v; a.bvy = h.v * 0.3; a.flung = 1.5; }
+    if (!a.dead && d < 60 * k) { a.fear = 1; a.threat = { x, z, t: 25 + Math.random() * 15 }; a.tired = 0; if (a.s.bird) { a.air = 1; a.vy = 6; } }
   }
   kill(a, dir = 0, push = 0) {
     if (a.dead) return; a.dead = true; a.st = 'dead'; a.deadT = 0; a.v = 0; a.lie = 1;
@@ -289,6 +300,7 @@ export class Animals {
       else if (a.air || a.y > a.gy + 0.05) { a.y -= 6 * dt; const gy = this.groundAt(a.x, a.z, a.y); if (gy != null && a.y <= gy) { a.y = gy; a.gy = gy; a.air = 0; } }
       return;
     }
+    if (a.flung > 0) { a.flung -= dt; a.x += a.vx * dt; a.z += a.vz * dt; a.y += a.bvy * dt; a.bvy -= 18 * dt; a.vx *= Math.exp(-1.5 * dt); a.vz *= Math.exp(-1.5 * dt); const gy = this.groundAt(a.x, a.z, a.y); if (gy != null && a.y <= gy) { a.y = gy; a.bvy = 0; a.vx *= 0.5; a.vz *= 0.5; } return; }
     if (a.want != null) { const da = ang(a.want - a.yaw), tr = (a.st === 'flee' || a.st === 'hunt' ? 5 : 2.2) * dt; a.yaw += Math.max(-tr, Math.min(tr, da)); }
     const target = a.spd || 0; a.v += (target - a.v) * Math.min(1, dt * (target > a.v ? 2.5 : 4));
     a.ph += dt * (a.v * (s.bird ? 1 : 3.2 / s.len) + (a.air ? 14 : 0));

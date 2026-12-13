@@ -10,6 +10,8 @@ const FS = /* glsl */`
 precision highp float;
 in vec2 vUv; out vec4 o;
 uniform sampler2D tCol, tDep; uniform vec2 px; uniform float near, far, nearF, farF, farR, maxR, inside;
+// výbuch: rázová vlna jako lom světla na kulové slupce (střed, poloměr, šířka, síla) a přesvícení zábleskem
+uniform vec3 shC; uniform float shR, shW, shA, white; uniform vec3 whiteCol; uniform mat4 projInv, camW;
 float lin(float d){ float z = d * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
 float coc(float d){
   float z = lin(d);
@@ -19,29 +21,53 @@ float coc(float d){
 }
 const vec2 K[12] = vec2[](vec2(-0.326,-0.406), vec2(-0.840,-0.074), vec2(-0.696,0.457), vec2(-0.203,0.621), vec2(0.962,-0.195), vec2(0.473,-0.480),
   vec2(0.519,0.767), vec2(0.185,-0.893), vec2(0.507,0.064), vec2(0.896,0.412), vec2(-0.322,-0.933), vec2(-0.792,-0.598));
+vec3 worldAt(vec2 uv, float d){ vec4 v = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); v /= v.w; return (camW * v).xyz; }
+float shockBand(vec2 uv){
+  float d = texture(tDep, uv).r;
+  vec3 ro = (camW * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vec3 p = worldAt(uv, min(d, 0.99999)); vec3 rd = normalize(p - ro);
+  float band = 0.0;
+  // povrch: vzdálenost bodu od středu
+  if (d < 0.99999) { float r = length(worldAt(uv, d) - shC); band = exp(-pow((r - shR) / shW, 2.0)); }
+  // vzduch: okraj koule (paprsek se slupky dotýká), jen do vzdálenosti povrchu
+  vec3 oc = ro - shC; float b = dot(oc, rd), cc = dot(oc, oc) - b * b;
+  float tm = -b; float dist = d < 0.99999 ? length(worldAt(uv, d) - ro) : 1e9;
+  if (tm > 0.0 && tm < dist) { float m = sqrt(max(cc, 0.0)); band = max(band, exp(-pow((m - shR) / (shW * 1.6), 2.0)) * 0.8); }
+  return band;
+}
 void main(){
-  float c = max(coc(texture(tDep, vUv).r), inside * maxR * 2.5);
-  vec4 base = texture(tCol, vUv);
-  if (c < 0.5) { o = base; return; }
+  vec2 uv0 = vUv;
+  float shk = 0.0;
+  if (shA > 0.001) {
+    shk = shockBand(vUv);
+    if (shk > 0.002) { float e = 1.5; vec2 g = vec2(shockBand(vUv + vec2(px.x * e, 0.0)) - shockBand(vUv - vec2(px.x * e, 0.0)), shockBand(vUv + vec2(0.0, px.y * e)) - shockBand(vUv - vec2(0.0, px.y * e)));
+      uv0 = vUv + g * shA * 18.0 * px * 60.0; }
+  }
+  float c = max(coc(texture(tDep, uv0).r), inside * maxR * 2.5);
+  vec4 base = texture(tCol, uv0);
+  if (c < 0.5) { vec3 cb = base.rgb + shk * shA * 0.08; cb = mix(cb, whiteCol, white); o = vec4(mix(cb, vec3(0.05, 0.045, 0.04) + cb * 0.15, inside * 0.85), 1.0); return; }
   vec3 acc = base.rgb; float w = 1.0;
   for (int i = 0; i < 12; i++) {
-    vec2 uv = vUv + K[i] * c * px;
+    vec2 uv = uv0 + K[i] * c * px;
     float cs = coc(texture(tDep, uv).r);
     float k = clamp(cs / c, 0.0, 1.0);
     acc += texture(tCol, uv).rgb * k; w += k;
   }
-  vec3 col = acc / w;
+  vec3 col = acc / w + shk * shA * 0.08;
+  col = mix(col, whiteCol, white);                                         // záblesk: přesvícení
   col = mix(col, vec3(0.05, 0.045, 0.04) + col * 0.15, inside * 0.85);   // ve hmotě: tma
   o = vec4(col, 1.0);
 }`;
 
 export class Post {
   constructor() {
-    this.rt = null; this.enabled = true;
+    this.rt = null; this.enabled = true; this.white = 0; this.shock = null;   // shock: {c: Vector3, r, w, a}
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false,
       uniforms: { tCol: { value: null }, tDep: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.03 }, far: { value: 1000 },
-        nearF: { value: 0.2 }, farF: { value: 100 }, farR: { value: 500 }, maxR: { value: 3.5 }, inside: { value: 0 } },
+        nearF: { value: 0.2 }, farF: { value: 100 }, farR: { value: 500 }, maxR: { value: 3.5 }, inside: { value: 0 },
+        shC: { value: new THREE.Vector3() }, shR: { value: 0 }, shW: { value: 1 }, shA: { value: 0 }, white: { value: 0 }, whiteCol: { value: new THREE.Color(1, 0.97, 0.9) },
+        projInv: { value: new THREE.Matrix4() }, camW: { value: new THREE.Matrix4() } },
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.quad = new THREE.Mesh(g, this.mat); this.quad.frustumCulled = false;
@@ -57,11 +83,15 @@ export class Post {
     this.mat.uniforms.px.value.set(1 / v.x, 1 / v.y);
   }
   render(r, scene, camera) {
-    if (!this.enabled && !(this.inside > 0)) { r.render(scene, camera); return; }
+    const fx = this.white > 0.002 || (this.shock && this.shock.a > 0.001);
+    if (!this.enabled && !(this.inside > 0) && !fx) { r.render(scene, camera); return; }
     this.ensure(r);
     const u = this.mat.uniforms; u.near.value = camera.near; u.far.value = camera.far; u.inside.value = this.inside || 0;
     u.farR.value = this.enabled ? 500 : 1e9; u.nearF.value = this.enabled ? 0.2 : 0;
     u.maxR.value = 3.5 * this.rt.height / 900;     // stejný dojem při různém rozlišení
+    u.white.value = Math.min(1, this.white || 0);
+    const S = this.shock; u.shA.value = S ? S.a : 0; if (S) { u.shC.value.copy(S.c); u.shR.value = S.r; u.shW.value = S.w; }
+    camera.updateMatrixWorld(); u.projInv.value.copy(camera.projectionMatrixInverse); u.camW.value.copy(camera.matrixWorld);
     const ar = r.info.autoReset; r.info.autoReset = false; r.info.reset();     // statistiky za scénu + průchod dohromady
     r.setRenderTarget(this.rt); r.render(scene, camera);
     r.setRenderTarget(null); r.render(this.scene, this.cam);

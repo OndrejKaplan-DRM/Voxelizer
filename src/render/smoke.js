@@ -28,12 +28,15 @@ void main(){
   o = add > 0.5 ? vec4(c * a, a) : vec4(c, a * (1.0 - vFog * 0.7));
 }`;
 
+// vítr (m/s) v ~10 m nad zemí; nastavuje Svět, obláčky se mu přizpůsobují postupně (vyšší a starší víc)
+export const WIND = { x: 0, z: 0 };
+
 class Layer {
   constructor(scene, max, additive) {
     this.max = max; this.n = 0;
     this.P = new Float32Array(max * 3); this.V = new Float32Array(max * 3);
     this.size = new Float32Array(max); this.grow = new Float32Array(max); this.life = new Float32Array(max); this.T = new Float32Array(max);
-    this.c0 = new Float32Array(max * 4); this.c1 = new Float32Array(max * 4); this.drag = new Float32Array(max); this.buoy = new Float32Array(max);
+    this.c0 = new Float32Array(max * 4); this.c1 = new Float32Array(max * 4); this.drag = new Float32Array(max); this.buoy = new Float32Array(max); this.wind = new Float32Array(max);
     this.cb = new Array(max).fill(null); this.u = new Float32Array(max * 4);   // vlastní parametry pro řízení
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('corner', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2));
@@ -54,7 +57,7 @@ class Layer {
     if (this.n >= this.max) return -1;
     const i = this.n++;
     this.P[i * 3] = x; this.P[i * 3 + 1] = y; this.P[i * 3 + 2] = z; this.V[i * 3] = vx; this.V[i * 3 + 1] = vy; this.V[i * 3 + 2] = vz;
-    this.size[i] = size; this.grow[i] = grow; this.life[i] = life; this.T[i] = 0; this.drag[i] = drag; this.buoy[i] = buoy; this.cb[i] = cb;
+    this.size[i] = size; this.grow[i] = grow; this.life[i] = life; this.T[i] = 0; this.drag[i] = drag; this.buoy[i] = buoy; this.cb[i] = cb; this.wind[i] = 1;
     for (let k = 0; k < 4; k++) { this.c0[i * 4 + k] = c0[k]; this.c1[i * 4 + k] = c1[k]; }
     return i;
   }
@@ -62,7 +65,7 @@ class Layer {
     const j = --this.n; if (i === j) { this.cb[j] = null; return; }
     for (let k = 0; k < 3; k++) { this.P[i * 3 + k] = this.P[j * 3 + k]; this.V[i * 3 + k] = this.V[j * 3 + k]; }
     for (let k = 0; k < 4; k++) { this.c0[i * 4 + k] = this.c0[j * 4 + k]; this.c1[i * 4 + k] = this.c1[j * 4 + k]; this.u[i * 4 + k] = this.u[j * 4 + k]; }
-    this.size[i] = this.size[j]; this.grow[i] = this.grow[j]; this.life[i] = this.life[j]; this.T[i] = this.T[j]; this.drag[i] = this.drag[j]; this.buoy[i] = this.buoy[j]; this.cb[i] = this.cb[j]; this.cb[j] = null;
+    this.size[i] = this.size[j]; this.grow[i] = this.grow[j]; this.life[i] = this.life[j]; this.T[i] = this.T[j]; this.drag[i] = this.drag[j]; this.buoy[i] = this.buoy[j]; this.wind[i] = this.wind[j]; this.cb[i] = this.cb[j]; this.cb[j] = null;
   }
   update(dt) {
     const ip = this.iPos.array, ic = this.iCol.array;
@@ -75,11 +78,12 @@ class Layer {
       else {
         const d = Math.exp(-this.drag[i] * dt);
         this.V[i * 3] *= d; this.V[i * 3 + 1] = this.V[i * 3 + 1] * d + this.buoy[i] * dt; this.V[i * 3 + 2] *= d;
-        this.P[i * 3] += this.V[i * 3] * dt; this.P[i * 3 + 1] += this.V[i * 3 + 1] * dt; this.P[i * 3 + 2] += this.V[i * 3 + 2] * dt;
+        const wk = Math.min(1, this.T[i] * 0.5) * this.wind[i];
+        this.P[i * 3] += (this.V[i * 3] + WIND.x * wk) * dt; this.P[i * 3 + 1] += this.V[i * 3 + 1] * dt; this.P[i * 3 + 2] += (this.V[i * 3 + 2] + WIND.z * wk) * dt;
       }
       this.size[i] += this.grow[i] * dt;
       ip[i * 4] = this.P[i * 3]; ip[i * 4 + 1] = this.P[i * 3 + 1]; ip[i * 4 + 2] = this.P[i * 3 + 2]; ip[i * 4 + 3] = this.size[i];
-      const e = t < 0.08 ? t / 0.08 : 1;   // náběh průhlednosti
+      const e = Math.min(1, this.T[i] / Math.min(0.08 * this.life[i], 0.12));   // náběh průhlednosti (max 0,12 s)
       for (let k = 0; k < 4; k++) ic[i * 4 + k] = this.c0[i * 4 + k] + (this.c1[i * 4 + k] - this.c0[i * 4 + k]) * t;
       ic[i * 4 + 3] *= e;
     }
@@ -89,7 +93,7 @@ class Layer {
 }
 
 export class Smoke {
-  constructor(scene) { this.smoke = new Layer(scene, 2600, false); this.fire = new Layer(scene, 900, true); }
+  constructor(scene) { this.smoke = new Layer(scene, 4000, false); this.fire = new Layer(scene, 1400, true); }
   update(dt) { this.smoke.update(dt); this.fire.update(dt); }
   get n() { return this.smoke.n + this.fire.n; }
   dispose() { for (const L of [this.smoke, this.fire]) { L.mesh.parent && L.mesh.parent.remove(L.mesh); L.geo.dispose(); L.mat.dispose(); } }

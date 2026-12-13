@@ -194,10 +194,10 @@ export class LodStreamer {
       for (const c of this.needed) if (c.state === 0 || (c.regen && c.state === 2)) cand.push([this.prio(c, p, inView) - (c.regen ? 2 : 0), c]);
       cand.sort((a, b) => a[0] - b[0]);
       for (let i = 0; i < cand.length && this.gi < maxGen; i++) {
-        const c = cand[i][1]; if (c.regen) c.regen = false; else c.state = 1; this.gi++;
+        const c = cand[i][1]; if (c.regen) c.regen = false; else c.state = 1; this.gi++; c.busy = true;
         const gv = c.gver = (c.gver || 0) + 1;
         pool.run({ t: 'gen', key: c.key, L: c.L, world: this.worldType, seed: this.seed, cx: c.cx, cy: c.cy, cz: c.cz, ops: this.lod.opsFor(c) }, null, (d) => {
-          this.gi--;
+          this.gi--; c.busy = false;
           const W = this.W(c.L);
           if (W.chunks.get(c.key) !== c || c.gver !== gv) { if (c.state === 1) c.state = 0; return; }
           if (!c.edited) { c.data = d.data; c.uni = d.uni || 0; }
@@ -256,7 +256,7 @@ export class LodStreamer {
     for (const c of this.shownSingle || []) { if (c.mesh) dr++; if (c.water) dr++; }
     this.stats.quads = qd; this.stats.drawn = dr; this.stats.perL = perL; this.stats.visible = this.visible.size;
     this.stats.genQ = pool.inflight(); this.stats.meshQ = this.meshQ.size;
-    this.stats.pending = 0; for (const c of this.needed) if (!this.ready(c)) this.stats.pending++;
+    this.stats.pending = 0; for (const c of this.needed) if (!this.ready(c) || c.regen || c.busy) this.stats.pending++;
     tick("st");
   }
   // je okolí (L0 a L1 v dosahu) hotové?

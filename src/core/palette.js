@@ -55,6 +55,8 @@ put('pisek_r', 0xc98d5a, M_SOLID);
 put('sedlo', 0xc9a66b, M_SOLID);
 put('listi_p', 0xd98c2b, M_LEAVES);
 put('listi_s', 0x8dbf4a, M_LEAVES);
+put('spalenina', 0x3b2a1f, M_SOLID);   // ohořelá zem po výbuchu
+put('popel', 0x77726b, M_SOLID);       // popel a saze na povrchu
 export const N_BUILTIN = pal.n;
 
 // --- 216 barev editoru (6×6×6) + 24 šedí ---

@@ -7,7 +7,7 @@ export const VS = 0.01;               // velikost voxelu nejjemnější úrovně
 export const LEVELS = 10;             // úrovně detailu: L = 0..9, voxel VS·2^L (1 cm … 5,12 m)
 export const PHYS_L = 1;              // kolize hráče se počítají v úrovni L1 (2 cm) – 1cm tenké věci hráč projde, zato je fyzika 8× levnější
 export const lvlSize = (L) => VS * (1 << L);
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // typy materiálů (paleta → typ)
 export const M_AIR = 0, M_SOLID = 1, M_WATER = 2, M_GLASS = 3, M_LEAVES = 4, M_EMIT = 5;

@@ -58,7 +58,9 @@ export function treePrims(x0, y0, z0, species, seed, variety = 0.35) {
       P.push({ t: 3, x: bx, y: ty + 1.2, z: bz, r: 1.6, h: 0.6, v: leaf });
     }
   }
-  // obálka
+  return { P, box: primBox(P), H: H + CR, tr, x0, y0, z0, top: ty };
+}
+export function primBox(P) {
   let x1 = 1e9, y1 = 1e9, z1 = 1e9, x2 = -1e9, y2 = -1e9, z2 = -1e9;
   for (const p of P) {
     let a, b;
@@ -68,7 +70,7 @@ export function treePrims(x0, y0, z0, species, seed, variety = 0.35) {
     else { a = [p.x - p.r, p.y - p.h, p.z - p.r]; b = [p.x + p.r, p.y + p.h, p.z + p.r]; }
     x1 = Math.min(x1, a[0]); y1 = Math.min(y1, a[1]); z1 = Math.min(z1, a[2]); x2 = Math.max(x2, b[0]); y2 = Math.max(y2, b[1]); z2 = Math.max(z2, b[2]);
   }
-  return { P, box: [x1, y1, z1, x2, y2, z2], H: H + CR };
+  return [x1, y1, z1, x2, y2, z2];
 }
 
 // rastr: voxely velikosti s, výřez [vx0..vx1) atd. ve voxelech; put(vx,vy,vz,v,onlyAir)
