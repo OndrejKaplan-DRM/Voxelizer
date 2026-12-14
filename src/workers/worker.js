@@ -1,6 +1,6 @@
 import { fillInterior } from '../core/padfill.js';
 // Worker: generování chunků a greedy meshing mimo hlavní vlákno.
-import { genChunk } from '../world/gen.js';
+import { genChunk, fuelMap } from '../world/gen.js';
 import { meshChunk } from '../core/mesher.js';
 
 let MAT = null, RGB = null;
@@ -13,6 +13,11 @@ self.onmessage = (e) => {
     const ms = performance.now() - t0;
     if (r.data) self.postMessage({ t: 'gen', id: m.id, key: m.key, data: r.data, uni: 0, ms }, [r.data.buffer]);
     else self.postMessage({ t: 'gen', id: m.id, key: m.key, data: null, uni: r.uni, ms });
+    return;
+  }
+  if (m.t === 'fuel') {
+    const r = fuelMap(m.world, m.seed, m.x0, m.z0, m.n, m.cell);
+    self.postMessage({ t: 'fuel', id: m.id, r }, [r.elev.buffer, r.fuel.buffer]);
     return;
   }
   if (m.t === 'mesh') {

@@ -14,6 +14,8 @@ import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
 import { PRESETS, effective } from './core/quality.js';
 import { setPhysLevel } from './play/physics.js';
+import { MISSIONS, freeMission } from './game/missions.js';
+import { installBench } from './ui/bench.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
 const SETV = 3;   // 3 = 0.8.0: předvolby kvality (stará nastavení detailu a rozmazání se vrátí na předvolbu T460)
@@ -51,6 +53,10 @@ class App {
     // dotyk v režimu „samo“ se vypne, jakmile se pohne skutečná myš (notebook s dotykovým displejem)
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && TOUCH.on && TOUCH.force === 'auto' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2)) setTouch(false); });
     this.ui.menuState(); openPanel(this, '#menu');
+    installBench(this);
+    // předehřátí: krajina první mise se generuje už pod menu (workery), takže „Ohnivá linie → Louka“ je hned hratelná
+    if (/noprewarm/.test(location.search)) this.noPrewarm = true;
+    setTimeout(() => { if (!this.world && !this.noPrewarm) { this.startGame('louka', true); } }, 400);
     addEventListener('keydown', () => initAudio(), { once: true });
     addEventListener('pointerdown', () => initAudio(), { once: true });
     this.fpsA = 60; this.lowT = 0; this.highT = 0; this.last = performance.now();
@@ -72,6 +78,7 @@ class App {
     this.editor.resize(w, h); if (this.world) this.world.resize(w, h);
   }
   setMode(m, lock) {
+    if (m === 'world' && this.world && this.world.prewarm) this.dropPrewarm();
     if (m === 'world' && !this.world) return this.openWorldStart();
     this.started = true;
     if (this.mode === 'world' && m !== 'world' && document.pointerLockElement) document.exitPointerLock();
@@ -86,13 +93,33 @@ class App {
     openPanel(this, '#worldStart');
   }
   async startWorld(type, seed, fresh) {
+    this.noPrewarm = true;
     if (this.world) this.world.dispose();
+    this.ui.hideFire && this.ui.hideFire();
     if (fresh) { const { del } = await import('./core/store.js'); await del('worlds', `v4:${type}:${seed}`); }
     this.settings.lastWorld = { type, seed }; this.saveSettings();
     this.world = new WorldMode(this, { type, seed, quality: this.quality() });
     this.world.resize(innerWidth, innerHeight);
     this.setMode('world', true);
   }
+  // Ohnivá linie: nový svět pro misi (bez uložených změn), brífink se otevře po načtení palivové mapy
+  startGame(id, prewarm = false) {
+    // předehřátý svět stejné mise převzít (jen když ještě nezačala)
+    if (!prewarm && this.world && this.world.prewarm && this.world.game && this.world.game.M.id === id) {
+      this.world.prewarm = false; this.setMode('world', false); this.world.game.activate(); return;
+    }
+    const M0 = id === 'volna' ? freeMission(mulberry((Date.now() & 0xffffff) | 1)) : MISSIONS.find((m) => m.id === id);
+    if (!M0) return;
+    const M = { ...M0, salt: (this.gameRuns = (this.gameRuns || 0) + 1) };
+    if (this.world) this.world.dispose();
+    this.ui.hideFire && this.ui.hideFire();
+    this.world = new WorldMode(this, { type: 'krajina', seed: M.seed, quality: this.quality(), mission: M });
+    this.world.resize(innerWidth, innerHeight);
+    if (prewarm) { this.world.prewarm = true; return; }
+    this.setMode('world', false);
+  }
+  // sandbox nebo jiná mise: předehřátý svět zahodit
+  dropPrewarm() { if (this.world && this.world.prewarm) { this.world.dispose(); this.world = null; } }
   lock() { const c = this.renderer.domElement; if (c.requestPointerLock) { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* */ } } }
   giveModel(id) {
     if (!this.world) { this.toast('Nejdřív otevři Svět – model bude ve slotu 9.'); this.pendingModel = id; return; }
@@ -116,6 +143,7 @@ class App {
     // dotyk: bez zámku myši; „hraje se“, dokud není otevřený panel
     if (TOUCH.on) IN.locked = this.mode === 'world' && !document.querySelector('.panel.show');
     if (actHit('switch')) this.setMode(this.mode === 'editor' ? 'world' : 'editor', true);
+    if (this.world && this.world.prewarm) this.world.update(dt);     // předehřátí: jen streamování a palivová mapa
     if (this.mode === 'world' && this.world) {
       if (this.pendingModel) { this.world.slots[8] = { k: 'model', id: this.pendingModel }; this.pendingModel = null; this.ui.hotbar(); }
       this.world.update(dt);
@@ -128,11 +156,15 @@ class App {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     if (this.hold) return;
+    const c0 = performance.now();
     this.step(dt);
     this.renderOnce();
     endFrame();
     // měření a automatická kvalita
     this.fpsA += ((1 / Math.max(dt, 1e-3)) - this.fpsA) * 0.05;
+    this.cpuA = (this.cpuA || 0) + ((performance.now() - c0) - (this.cpuA || 0)) * 0.05;     // CPU snímku (simulace + příprava kreslení)
+    if (!this.hz) { this._hzN = (this._hzN || 0) + 1; if (!this._hz0) this._hz0 = now; else if (now - this._hz0 > 1000 && this._hzN > 20) this.hz = (this._hzN - 1) * 1000 / (now - this._hz0); }
+    if (!this.tReady && this.mode === 'world' && this.world && this.world.spawned) this.tReady = performance.now();
     if (this.settings.auto && this.mode === 'world' && this.world && this.world.spawned) {
       if (this.fpsA < 45) { this.lowT += dt; this.highT = 0; } else if (this.fpsA > 58) { this.highT += dt; this.lowT = 0; } else { this.lowT = 0; this.highT = 0; }
       const S = this.settings, E = this.quality();
@@ -145,6 +177,7 @@ class App {
   }
 }
 
+function mulberry(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const app = new App();
 // testovací a ladicí API
 window.__vox = {

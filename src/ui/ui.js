@@ -11,6 +11,7 @@ import { BLOCKS, TOOLS as WTOOLS, TNT as TNTS } from '../play/worldmode.js';
 import { LIB, libLoad, libDelete, modelToJSON, modelFromJSON, libSave } from '../core/model.js';
 import { sfx } from '../audio/audio.js';
 import { openPanel, back, fullscreen, quit } from './menu.js';
+import { installFireUI } from './fireui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -26,12 +27,13 @@ export class UI {
   constructor(app) {
     this.app = app;
     this.build();
+    installFireUI(this);
   }
   build() {
     const A = this.app;
     // horní lišta
     $('#tabEd').onclick = () => A.setMode('editor');
-    $('#tabWorld').onclick = () => (A.world ? A.setMode('world', true) : A.openWorldStart());
+    $('#tabWorld').onclick = () => (A.world && !A.world.prewarm ? A.setMode('world', true) : A.openWorldStart());
     $('#btnHelp').onclick = () => openPanel(A, '#help');
     $('#btnSet').onclick = () => { this.settings(); openPanel(A, '#settings'); };
     $('#edBtn').onclick = () => this.toggleEdPanel();
@@ -40,7 +42,7 @@ export class UI {
     $('#mCont').onclick = () => {
       const L = A.settings.lastWorld;
       if (A.mode === 'world' || (A.started && A.mode === 'editor')) back(A);
-      else if (L && !A.world) { this.hide('#menu'); A.startWorld(L.type, L.seed); }
+      else if (L && (!A.world || A.world.prewarm)) { this.hide('#menu'); A.startWorld(L.type, L.seed); }
       else { this.hide('#menu'); A.started = true; }
     };
     $('#mWorld').onclick = () => A.openWorldStart();
@@ -64,7 +66,7 @@ export class UI {
   // stav menu: „Pokračovat“ jen když je kam; text podle toho, kde jsem
   menuState() {
     const A = this.app, L = A.settings.lastWorld, b = $('#mCont');
-    if (A.mode === 'world' && A.world) b.textContent = '▶ Pokračovat ve hře';
+    if (A.mode === 'world' && A.world && !A.world.prewarm) b.textContent = '▶ Pokračovat ve hře';
     else if (A.started) b.textContent = '▶ Zpět do Dílny';
     else if (L) b.textContent = `▶ Pokračovat: ${L.type === 'plocha' ? 'Plocha' : 'Krajina'}, semínko ${L.seed}`;
     else b.textContent = '▶ Začít v Dílně';
@@ -196,6 +198,7 @@ export class UI {
   // ---------- Svět ----------
   slotHTML(s) {
     if (!s) return h('div', { className: 'slot' });
+    if (s.k === 'game') return this.gameSlot(s);
     const w = this.app.world;
     if (s.k === 'block') { const e = h('div', { className: 'slot', title: (pal.name[s.v] || 'barva') + ' · kostka ' + (w ? w.block : 4) + ' cm' }, h('div', { className: 'cube', style: `background:${cssOf(s.v)}` })); if (w && s === w.slots[w.sel]) e.append(h('div', { className: 'lbl', textContent: w.block + ' cm' })); return e; }
     if (s.k === 'tool') {
@@ -256,12 +259,14 @@ export class UI {
     const d = $('#dbg');
     if (d.classList.contains('show')) {
       const r = this.app.renderer.info.render;
-      d.textContent = `FPS ${fps.toFixed(0)} · draw ${r.calls} · troj. ${(r.triangles / 1000).toFixed(0)}k · rozlišení ${(this.app.settings.scale * 100).toFixed(0)}%\n` +
+      const ts = w && w.terrain ? w.terrain.stats : null, E = this.app.quality();
+      d.textContent = `FPS ${fps.toFixed(0)} (displej ~${this.app.hz ? this.app.hz.toFixed(0) : '?'} Hz) · CPU snímku ${(this.app.cpuA || 0).toFixed(2)} ms · ${E.name} · rozlišení ${Math.round(E.scale * 100)} %\n` +
+        (ts ? `terén: ${ts.calls} volání (${ts.draws} rozsahů, ${ts.chunks} chunků, ${ts.culled} mimo záběr) · ${(ts.tris / 1000).toFixed(0)}k troj. · mega-buffer ${ts.usedMB}/${ts.capMB} MB · ${w.post.path}\nThree.js: ${r.calls} volání · ${(r.triangles / 1000).toFixed(0)}k troj.\n` : '') +
         (stats ? `uzly ${stats.visible}/${stats.needed} · úrovně ${stats.perL.join('/')} · quadů ${(stats.quads / 1000).toFixed(0)}k · meshů ${stats.drawn} · čeká ${stats.pending}\npoloha ${stats.pos.join(', ')} · ${stats.clock}${stats.fly ? ' · létání' : ''}${stats.water ? ' · voda' : ''}\nworkery ${this.app.pool.size}${this.app.pool.fallback ? ' (hlavní vlákno!)' : ''} · gen ${(this.app.pool.stats.genMs / Math.max(1, this.app.pool.stats.gen)).toFixed(1)} ms · mesh ${(this.app.pool.stats.meshMs / Math.max(1, this.app.pool.stats.mesh)).toFixed(1)} ms` : '');
     }
     // FPS a dohrávání okolí (podíl hotových uzlů), ať je vidět, proč je obraz ještě hrubý
     const ready = stats && stats.needed ? 1 - stats.pending / stats.needed : 1;
-    $('#fps').textContent = fps.toFixed(0) + ' fps' + (stats && ready < 0.97 ? ` · okolí ${Math.round(ready * 100)} %` : '');
+    $('#fps').textContent = fps.toFixed(0) + ' fps · ' + (this.app.cpuA || 0).toFixed(1) + ' ms CPU' + (stats && ready < 0.97 ? ` · okolí ${Math.round(ready * 100)} %` : '');
   }
   settings() {
     const S = this.app.settings, box = $('#setBody'); box.innerHTML = '';

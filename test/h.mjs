@@ -21,7 +21,7 @@ export async function open(opts = {}) {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
   await page.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://127.0.0.1:8731')) return r.continue(); return r.abort(); });
-  await page.goto('http://127.0.0.1:8731/' + (opts.q || ''));
+  await page.goto('http://127.0.0.1:8731/' + (opts.q || (opts.prewarm ? '' : '?noprewarm')));
   await page.waitForFunction(() => !!window.__vox, null, { timeout: 60000 });
   // úvodní menu zavřít (testy t8 ho zkoušejí samy, s opts.menu)
   if (!opts.menu) await page.evaluate(() => { document.querySelector('#menu').classList.remove('show'); window.__vox.app.started = true; });

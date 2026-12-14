@@ -13,6 +13,7 @@ export const ACTIONS = [
   ['bigger', 'svet', 'Položka +: větší kostka, těžší TNT, otočit model', ['Equal', 'NumpadAdd', 'BracketRight']], ['smaller', 'svet', 'Položka −: menší kostka, lehčí TNT, otočit zpět', ['Minus', 'NumpadSubtract', 'BracketLeft']],
   ['tBlock', 'svet', 'Nástroj: stavební blok', ['KeyB']], ['tTnt', 'svet', 'Nástroj: TNT (opakovaně = 50 / 400 / 3 200 kg)', ['KeyX']],
   ['tWand', 'svet', 'Nástroj: hůlka světla', ['KeyV']], ['tModel', 'svet', 'Nástroj: model z Dílny', ['KeyM']],
+  ['detonate', 'svet', 'Ohnivá linie: rozbuška (odpálit nálože)', ['KeyG']], ['forecast', 'svet', 'Ohnivá linie: předpověď požáru', ['KeyM']],
   ['slot1', 'svet', 'Slot 1', ['Digit1']], ['slot2', 'svet', 'Slot 2', ['Digit2']], ['slot3', 'svet', 'Slot 3', ['Digit3']],
   ['slot4', 'svet', 'Slot 4', ['Digit4']], ['slot5', 'svet', 'Slot 5', ['Digit5']], ['slot6', 'svet', 'Slot 6', ['Digit6']],
   ['slot7', 'svet', 'Slot 7', ['Digit7']], ['slot8', 'svet', 'Slot 8', ['Digit8']], ['slot9', 'svet', 'Slot 9', ['Digit9']],

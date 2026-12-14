@@ -78,7 +78,7 @@ precision highp float;
 in vec3 vCol; in vec3 vN; in vec3 vW; in float vAO; in float vDist; flat in float vMat; in vec3 vCell; in float vSc;
 uniform vec3 sunDir, sunCol, skyCol, gndCol, fogCol; uniform float fogNear, fogFar, time, night, under;
 uniform vec3 cameraPosition; uniform vec3 flashP; uniform float flashI, flashR;
-uniform sampler2D uFire; uniform vec4 uFireBox; uniform float uFireOn;
+uniform sampler2D uFire, uFc; uniform vec4 uFireBox; uniform float uFireOn, uFcOn;
 out vec4 outColor;
 float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 srgb2lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -120,6 +120,18 @@ void main(){
     float ember = F.r * (0.55 + 0.45 * h3(floor(vW / max(vSc, 0.04)) + floor(time * 3.0)));
     lit += vec3(1.0, 0.32, 0.05) * ember * ember * 2.4;
   }
+  // předpověď požáru promítnutá do terénu: izochrony po 30 s (vyhlazené přes fwidth), výplň podle naléhavosti
+  if (uFcOn > 0.5 && uFireOn > 0.5) {
+    vec2 fu = (vW.xz - uFireBox.xy) * uFireBox.zw;
+    float v = texture(uFc, fu).r, tt = v * 240.0, fq = tt / 30.0, fw = max(fwidth(fq), 1e-4);
+    if (v < 0.99 && v > 0.002 && fu.x > 0.0 && fu.y > 0.0 && fu.x < 1.0 && fu.y < 1.0 && vN.y > 0.5 && (vMat < 3.5 || vMat > 4.5)) {
+      float dl = abs(fract(fq - 0.5) - 0.5) / fw, line = 1.0 - min(dl / 1.6, 1.0);
+      vec3 lc = tt < 30.0 ? vec3(1.0, 0.12, 0.05) : tt < 60.0 ? vec3(1.0, 0.45, 0.06) : tt < 120.0 ? vec3(1.0, 0.82, 0.12) : vec3(0.85, 0.9, 1.0);
+      float fill = (1.0 - smoothstep(0.0, 150.0, tt)) * 0.3;
+      lit = mix(lit, lit * 0.55 + lc * 0.35, fill);
+      lit = mix(lit, lc * (0.9 + 0.8 * night), line * 0.9);
+    }
+  }
   float a = 1.0;
   if (vMat > 4.5) lit = base * 1.6 + base * 0.4 * sin(time * 2.0 + vCell.x) * 0.1;          // svítící
   if (vMat > 1.5 && vMat < 2.5) {                       // voda
@@ -149,7 +161,7 @@ void main(){
   outColor = vec4(col, a);
 }`;
 
-const UNI = ['uView', 'uProj', 'uDraw', 'uBase', 'time', 'sunDir', 'sunCol', 'skyCol', 'gndCol', 'fogCol', 'fogNear', 'fogFar', 'night', 'under', 'cameraPosition', 'flashP', 'flashI', 'flashR', 'uFire', 'uFireBox', 'uFireOn'];
+const UNI = ['uView', 'uProj', 'uDraw', 'uBase', 'time', 'sunDir', 'sunCol', 'skyCol', 'gndCol', 'fogCol', 'fogNear', 'fogFar', 'night', 'under', 'cameraPosition', 'flashP', 'flashI', 'flashR', 'uFire', 'uFc', 'uFireBox', 'uFireOn', 'uFcOn'];
 
 export class Terrain {
   constructor(three) {
@@ -289,14 +301,14 @@ export class Terrain {
     const gl = this.gl, u = P.u, S = SHARED;
     gl.uniformMatrix4fv(u.uView, false, camera.matrixWorldInverse.elements);
     gl.uniformMatrix4fv(u.uProj, false, camera.projectionMatrix.elements);
-    gl.uniform1i(u.uDraw, 0); gl.uniform1i(u.uFire, 1);
+    gl.uniform1i(u.uDraw, 0); gl.uniform1i(u.uFire, 1); gl.uniform1i(u.uFc, 2);
     gl.uniform1f(u.time, S.time.value);
     const v3 = (l, v) => gl.uniform3f(l, v.x, v.y, v.z), c3 = (l, c) => gl.uniform3f(l, c.r, c.g, c.b);
     v3(u.sunDir, S.sunDir.value); c3(u.sunCol, S.sunCol.value); c3(u.skyCol, S.skyCol.value); c3(u.gndCol, S.gndCol.value); c3(u.fogCol, S.fogCol.value);
     gl.uniform1f(u.fogNear, S.fogNear.value); gl.uniform1f(u.fogFar, S.fogFar.value); gl.uniform1f(u.night, S.night.value); gl.uniform1f(u.under, S.under.value);
     v3(u.cameraPosition, camera.position); v3(u.flashP, S.flashP.value); gl.uniform1f(u.flashI, S.flashI.value); gl.uniform1f(u.flashR, S.flashR.value);
     const F = FIRE;
-    gl.uniform1f(u.uFireOn, F.on ? 1 : 0);
+    gl.uniform1f(u.uFireOn, F.on && F.tex ? 1 : 0); gl.uniform1f(u.uFcOn, F.fcOn && F.ftex ? 1 : 0);
     gl.uniform4f(u.uFireBox, F.x0, F.z0, 1 / F.size, 1 / F.size);
   }
   run(P, a, b) {
@@ -312,6 +324,7 @@ export class Terrain {
     camera.updateMatrixWorld();
     if (pass === 'opaque') {
       this.flush();
+      if (FIRE.upload) FIRE.upload(gl);
       this.stats.draws = 0; this.stats.tris = 0; this.stats.culled = 0; this.stats.calls = 0;
       if (!this._pv) this._pv = camera.projectionMatrix.clone();
       this.frustum(this._pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -330,6 +343,7 @@ export class Terrain {
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.drawTex);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, FIRE.tex || null);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, FIRE.ftex || null);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.colorMask(true, true, true, true);
     if (pass === 'opaque') {
       gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);

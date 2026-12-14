@@ -26,6 +26,12 @@ function chargeMesh(kg) {
   const g = new THREE.Group();
   const red = new THREE.MeshBasicMaterial({ color: 0xb3261e }), dark = new THREE.MeshBasicMaterial({ color: 0x5a1410 }), band = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
   const lab = new THREE.MeshBasicMaterial({ color: 0xe8d9a8 });
+  if (kg === 'water') {     // vodní vak: modrý pytel ~1 m³ s náložkou uprostřed
+    const blue = new THREE.MeshBasicMaterial({ color: 0x2a6fb0 }), lb = new THREE.MeshBasicMaterial({ color: 0x6fb2e8 });
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), blue); b.scale.y = 0.72; b.position.y = 0.45; g.add(b);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.18, 10), lb); t.position.y = 0.93; g.add(t);
+    g.userData.top = 1.0; return g;
+  }
   if (kg <= 50) {          // soudek ~ 0,55 × 0,8 m
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.8, 18), red); b.position.y = 0.4; g.add(b);
     for (const y of [0.12, 0.68]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 18), band); r.position.y = y; g.add(r); }
@@ -52,10 +58,15 @@ export class Blasts {
     this.fuseMat = new THREE.LineBasicMaterial({ color: 0x3a2a18 });
   }
   // položit nálož na místo (metry, povrch pod ní)
-  place(x, y, z, kg, fuse, yaw = 0) {
+  // remote = bez šňůry, čeká na rozbušku (Ohnivá linie): na vršku bliká červená dioda
+  place(x, y, z, kg, fuse, yaw = 0, remote = false) {
     const m = chargeMesh(kg); m.position.set(x, y, z); m.rotation.y = yaw; this.wm.scene.add(m);
-    const c = { x, y, z, kg, fuse, t: 0, mesh: m, line: null, pts: null, beep: 0, hiss: 0, st: 'fuse', yaw, v: null };
-    this.layFuse(c);
+    const c = { x, y, z, kg, fuse, t: 0, mesh: m, line: null, pts: null, beep: 0, hiss: 0, st: 'fuse', yaw, v: null, remote };
+    if (remote) {
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2010 }));
+      led.position.y = m.userData.top + 0.06; m.add(led); c.led = led;
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.45, 4), new THREE.MeshBasicMaterial({ color: 0x222222 })); ant.position.set(0.12, m.userData.top + 0.22, 0); m.add(ant);
+    } else this.layFuse(c);
     this.charges.push(c);
     sfx('bomb.place', { x, y, z }, { vol: 0.8 });
     return c;
@@ -70,6 +81,13 @@ export class Blasts {
       p.addScaledVector(dir, 0.1 + t * 1.6); p.x += Math.sin(t * 7) * 0.08 * t; pts.push(p);
     }
     c.pts = pts; c.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.fuseMat); this.wm.scene.add(c.line);
+  }
+  // rozbuška: všechny dálkové nálože v rychlém sledu (35 ms po sobě, jako elektronické zpožďovače); vrací počet
+  fireRemote() {
+    const L = this.charges.filter((c) => c.remote && c.st === 'fuse');
+    L.forEach((c, i) => { c.st = 'queued'; c.t = 0; c.detAt = 0.12 + i * 0.035; if (c.led) c.led.visible = true; });
+    if (L.length) sfx('bomb.detonator', null, { vol: 0.8 });
+    return L.length;
   }
   // nevybuchlou nálož (utržená šňůra) jde znovu zapálit
   relight(x, y, z) {
@@ -91,6 +109,8 @@ export class Blasts {
         continue;
       }
       if (c.st === 'dud') continue;
+      if (c.remote && c.st === 'fuse') { c.t += dt; if (c.led) c.led.visible = (c.t % 1) < 0.15; continue; }      // čeká na rozbušku
+      if (c.st === 'queued') { c.t += dt; if (c.t >= c.detAt) { this.charges.splice(i, 1); if (c.kg === 'water' && this.onWater) this.onWater(c); else this.detonate(c); } continue; }
       if (c.st === 'burn') {     // TNT v ohni hoří (deflagrace); větší množství může přejít v detonaci
         c.t += dt;
         if (rnd() < dt * 30) S.fire.spawn(c.x + (rnd() - 0.5) * 0.4, c.y + 0.3, c.z + (rnd() - 0.5) * 0.4, 0, 1.5 + rnd(), 0, 0.25, 0.3, 0.7, FIRE0, FIRE1, 1, 1);
@@ -211,6 +231,7 @@ export class Blasts {
     if (big || Pp > 5) sfx('explo.near', { x, y, z }, { vol: vol * 0.9, delay: ta + 0.04, rate: 0.55 });
     if (Pp > 0.6) sfx('explo.debris', { x, y, z }, { vol: vol * 0.8, delay: ta + 0.5 + k * 0.05 });
     if (Pp > 2) sfx('glass.tinkle', null, { vol: 0.4, delay: ta + 0.3 });
+    if (this.onDetonate) this.onDetonate(e, c);
     return e;
   }
   // ohnivá koule → saze → stoupající prstenec (hřib) se sloupcem; nepravidelnost: laloky, náklon, náhodné obláčky, vítr
@@ -344,18 +365,22 @@ export class Blasts {
   }
   // čelo dorazilo k jiné náloži
   hitCharge(o, e, d) {
-    if (!this.charges.includes(o) || o.st === 'gone') return;
+    if (!this.charges.includes(o) || o.st === 'gone' || o.st === 'queued') return;     // rozbuška: všechny naráz, vlna je nerozhází
     const I = e.I, P = overpressure(d / I.k);
-    if (d < I.sympathetic) { this.charges.splice(this.charges.indexOf(o), 1); this.detonate(o); return; }   // přenos detonace
-    if (d < I.fireball.R && (o.st === 'fuse' || o.st === 'dud')) { o.st = 'burn'; o.t = 0; o.burnT = 3 + Math.random() * 10; o.ddt = Math.random() < (o.kg >= 400 ? 0.5 : 0.3); if (o.line) { this.wm.scene.remove(o.line); o.line = null; } return; }
+    if (o.kg === 'water') {      // vodní vak: silná vlna ho roztrhne (voda se rozstřikne), slabší odhodí
+      if (P > 60 && this.onWater) { this.charges.splice(this.charges.indexOf(o), 1); this.onWater(o); return; }
+      if (P < 20) return;
+    }
+    if (d < I.sympathetic && o.kg !== 'water') { this.charges.splice(this.charges.indexOf(o), 1); this.detonate(o); return; }   // přenos detonace
+    if (d < I.fireball.R && (o.st === 'fuse' || o.st === 'dud') && o.kg !== 'water') { o.st = 'burn'; o.t = 0; o.burnT = 3 + Math.random() * 10; o.ddt = Math.random() < (o.kg >= 400 ? 0.5 : 0.3); if (o.line) { this.wm.scene.remove(o.line); o.line = null; } return; }
     if (P > 20) {
-      const m = o.kg * 1.15 + 5, size = o.kg <= 50 ? 0.5 : o.kg <= 400 ? 1 : 2;
+      const kgv = o.kg === 'water' ? 700 : o.kg, m = kgv * 1.15 + 5, size = kgv <= 50 ? 0.5 : kgv <= 700 ? 1 : 2;
       const h = humanEffect(d, e.W, { CdA: size * size * 1.0, m });
       const dir = new THREE.Vector3(o.x - e.x, 0, o.z - e.z).normalize();
       o.v = new THREE.Vector3(dir.x * h.v, h.v * 0.35 + 1, dir.z * h.v); o.spin = (Math.random() - 0.5) * 12;
       const torn = Math.random() < Math.min(0.95, 0.3 + (P - 20) / 60);
-      if (o.st === 'fuse' && torn) { this.wm.app.toast('Nálož ' + o.kg + ' kg odhozena, zápalná šňůra utržená.'); }
-      o.next = o.st === 'fuse' && !torn ? 'fuse' : 'dud';
+      if (o.st === 'fuse' && torn && !o.remote) { this.wm.app.toast('Nálož ' + o.kg + ' kg odhozena, zápalná šňůra utržená.'); }
+      o.next = o.st === 'fuse' && (!torn || o.remote) ? 'fuse' : 'dud';      // dálková nálož přijímač má, jen odletí
       if (o.line) { this.wm.scene.remove(o.line); o.line.geometry.dispose(); o.line = null; }
       o.st = 'fly';
       if (o.next === 'fuse') o.t = Math.min(o.t, o.fuse - 0.5);

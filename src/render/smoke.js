@@ -21,7 +21,7 @@ void main(){
 const FS = /* glsl */`
 precision highp float;
 in vec2 vUv; in vec4 vCol; in float vFog; in float vZ; in float vR; out vec4 o;
-uniform vec3 fogCol; uniform float add;
+uniform vec3 fogCol; uniform float add, amb;
 uniform highp sampler2D tDep; uniform float near, far, softOn;
 void main(){
   float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
@@ -32,7 +32,7 @@ void main(){
     float zs = 2.0 * near * far / (far + near - d * (far - near));
     a *= clamp((zs - vZ) / (0.25 + vR * 0.6), 0.0, 1.0);
   }
-  vec3 c = mix(vCol.rgb, fogCol, vFog * (1.0 - add));
+  vec3 c = mix(vCol.rgb * (add > 0.5 ? 1.0 : amb), fogCol, vFog * (1.0 - add));
   // oheň: světlé obláčky svítí (část aditivně: menší alfa než příspěvek barvy), tmavé saze ve stejné vrstvě kryjí
   float lum = dot(vCol.rgb, vec3(0.3, 0.5, 0.2));
   o = add > 0.5 ? vec4(c * a * (1.0 + lum * 0.8), a * (1.0 - 0.55 * smoothstep(0.25, 0.6, lum))) : vec4(c, a * (1.0 - vFog * 0.7));
@@ -58,7 +58,7 @@ class Layer {
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false,
       blending: additive ? THREE.CustomBlending : THREE.NormalBlending,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, fogCol: SHARED.fogCol, add: { value: additive ? 1 : 0 }, tDep: SOFT.tDep, near: SOFT.near, far: SOFT.far, softOn: SOFT.softOn },
+      uniforms: { fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, fogCol: SHARED.fogCol, add: { value: additive ? 1 : 0 }, amb: SHARED.amb, tDep: SOFT.tDep, near: SOFT.near, far: SOFT.far, softOn: SOFT.softOn },
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 7 : 6;
     this.geo = g; scene.add(this.mesh);

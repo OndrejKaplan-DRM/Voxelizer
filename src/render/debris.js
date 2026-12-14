@@ -1,6 +1,7 @@
 // Letící úlomky (hroudy zeminy, kameny, třísky): instancované kvádry s rotací, balistika s kvadratickým odporem vzduchu,
 // odraz od země a dopad. Odpor: a = −k·|v|·v, k = ρ·Cd·A / (2m) ≈ 0,6 / (ρ_m · a) pro kostku hrany a (m) a hustoty ρ_m (kg/m³).
 import * as THREE from 'three';
+import { SHARED } from './voxmat.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -36,6 +37,7 @@ export class Debris {
     this.mesh.setColorAt(i, _c.setHex(this.cols[i])); this.mesh.instanceColor.needsUpdate = true;
   }
   update(dt) {
+    this.mesh.material.color.setScalar(SHARED.amb.value);
     const sub = dt > 0.02 ? 2 : 1, h = dt / sub;
     for (let i = 0; i < this.n; i++) {
       this.T[i] += dt;

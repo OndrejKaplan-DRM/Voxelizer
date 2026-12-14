@@ -216,7 +216,7 @@ export class Animals {
     const tday = sky.t, night = tday < 0.22 || tday > 0.8, dusk = (tday > 0.18 && tday < 0.3) || (tday > 0.72 && tday < 0.84), noon = tday > 0.38 && tday < 0.62;
     // populace
     this.spawnT -= dt;
-    if (this.spawnT <= 0 && wm.spawned) {
+    if (this.spawnT <= 0 && wm.spawned && !this.noAuto) {
       this.spawnT = 3;
       const K = Object.keys(SP), i0 = (this.spawnI = ((this.spawnI || 0) + 1) % K.length);   // druhy na střídačku
       for (let j = 0; j < K.length; j++) { const k = K[(i0 + j) % K.length]; if (this.count(k) < SP[k].n - (SP[k].herd > 1 ? 1 : 0)) { this.spawnGroup(k); break; } }
@@ -225,7 +225,7 @@ export class Animals {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const a = this.list[i];
       const dp = Math.hypot(a.x - pl.p.x, a.z - pl.p.z);
-      if (dp > 170 || (a.dead && a.deadT > 90)) { this.list.splice(i, 1); continue; }
+      if ((!this.noAuto && dp > 170) || (a.dead && a.deadT > 90 && !this.noAuto)) { this.list.splice(i, 1); continue; }
       this.think(a, dt, g, { night, dusk, noon, pl, dp });
       this.move(a, dt);
     }

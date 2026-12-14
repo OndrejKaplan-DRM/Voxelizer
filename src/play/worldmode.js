@@ -14,6 +14,8 @@ import { Sky } from '../render/sky.js';
 import { Particles } from '../render/particles.js';
 import { Post } from '../render/post.js';
 import { Terrain } from '../render/terrain.js';
+import { Game } from '../game/game.js';
+import { anyPanel } from '../ui/menu.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
@@ -36,7 +38,7 @@ export const TNT = { 50: { fuse: 10, R: 2.9, max: 12, regen: 30, name: 'soudek' 
 const KGS = [50, 400, 3200];
 
 export class WorldMode {
-  constructor(app, { type = 'krajina', seed = 1234, quality = null } = {}) {
+  constructor(app, { type = 'krajina', seed = 1234, quality = null, mission = null } = {}) {
     const Q = quality || { q: 1, minL: 2, range: 600, dof: false, lowFx: true };
     this.app = app; this.type = type; this.seed = seed;
     const W = WORLDS[type] || WORLDS.krajina;
@@ -80,7 +82,11 @@ export class WorldMode {
     this.shake = 0; this.saveT = 0; this.t = 0;
     this.lights = []; this.touched = new Set();
     setListener(() => ({ pos: this.camera.position, right: new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion) }));
-    this.load();
+    if (mission) {      // Ohnivá linie: bez načítání uloženého světa, hráč na startu mise
+      const x = mission.cx + mission.spawn[0], z = mission.cz + mission.spawn[1];
+      this.player.p.set(x, heightAt(type, seed, x, z) + 0.3, z); this.player.yaw = Math.atan2(-(mission.ignite[0][0] - mission.spawn[0]), -(mission.ignite[0][1] - mission.spawn[1]));
+      this.game = new Game(this, mission);
+    } else this.load();
   }
   get id() { return `v4:${this.type}:${this.seed}`; }
   // předvolba kvality za běhu (detail, nejjemnější úroveň, dohled, rozmazání, kouř v ½ rozlišení)
@@ -289,13 +295,15 @@ export class WorldMode {
     // spawn až po načtení okolí
     if (!this.spawned) {
       pl.applyCamera(this.camera, dt);
-      this.stream.update(this.camera, 12);
+      this.stream.loading = true; this.stream.update(this.camera, 12);
       if (this.stream.readyNear()) {
+        this.stream.loading = false;
         if (!this.loadedPlayer) pl.spawnAt(pl.p.x, pl.p.z);
         this.spawned = true; this.app.toast(document.body.dataset.touch === '1' ? 'Vítej ve světě. Joystick = chůze, tažení = rozhlížení, klepnutí = stavět, podržení = kopat.' : 'Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
       }
       this.sky.update(dt, this.camera);
       SHARED.time.value = this.t;
+      if (this.game) this.game.update(dt, true);
       return;
     }
     const locked = IN.locked;
@@ -312,7 +320,9 @@ export class WorldMode {
         run: act('run'), crouch: act('crouch'), jump: act('jump'), jumpPressed: actHit('jump'), down: act('down') && pl.fly,
       } : {},
     };
-    if (locked) {
+    if (locked && this.game) {
+      if (actHit('fly') && this.app.settings.dev) { pl.fly = !pl.fly; pl.v.y = 0; }
+    } else if (locked) {
       if (actHit('fly')) { pl.fly = !pl.fly; pl.v.y = 0; this.app.toast(pl.fly ? 'Létání zapnuto (Mezerník nahoru, C dolů)' : 'Létání vypnuto'); }
       if (actHit('jump') && this.lastSpace && this.t - this.lastSpace < 0.3 && !pl.inWater) { pl.fly = !pl.fly; pl.v.y = 0; }
       if (actHit('jump')) this.lastSpace = this.t;
@@ -361,8 +371,9 @@ export class WorldMode {
         this.ghost.position.set((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS);
       }
     }
-    if (pl.dead && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) this.respawn();
-    if (locked && h && !pl.dead) {
+    if (pl.dead && !this.game && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) this.respawn();
+    if (this.game) { this.hl.visible = false; if (locked && !pl.dead) this.game.input(h, dt); else this.game.ringA.visible = this.game.ringB.visible = false; }
+    else if (locked && h && !pl.dead) {
       this.digT -= dt; this.placeT -= dt;
       if (IN.clicked[0] && this.hitAnimal()) this.digT = 0.35;
       // dvojklik levým = vzít materiál, na který míříš, do vybraného slotu (touchpad nemá prostřední tlačítko)
@@ -401,8 +412,9 @@ export class WorldMode {
     ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
     this.stream.update(this.camera, 4);
     this.parts.update(dt); this.debris.update(dt);
-    // vítr: směr a síla podle semínka, pomalé kolísání a nárazy
-    { const a = this.windA + Math.sin(this.t * 0.013) * 0.5, sp = this.windS * (0.75 + 0.25 * Math.sin(this.t * 0.07) + 0.15 * Math.sin(this.t * 0.31)); WIND.x = Math.cos(a) * sp; WIND.z = Math.sin(a) * sp; }
+    // vítr: směr a síla podle semínka, pomalé kolísání a nárazy (ve hře ho řídí mise)
+    if (this.game) this.game.update(dt, anyPanel());
+    else { const a = this.windA + Math.sin(this.t * 0.013) * 0.5, sp = this.windS * (0.75 + 0.25 * Math.sin(this.t * 0.07) + 0.15 * Math.sin(this.t * 0.31)); WIND.x = Math.cos(a) * sp; WIND.z = Math.sin(a) * sp; }
     // zdraví se pomalu vrací
     if (!pl.dead && pl.hp < 100 && this.t - (this.hurtT || -99) > 6) { pl.hp = Math.min(100, pl.hp + dt * 2); this.app.ui.hp && this.app.ui.hp(pl.hp); }
     this.blasts.update(dt); this.smoke.update(dt, this.camera);
@@ -446,6 +458,7 @@ export class WorldMode {
   }
   // --- ukládání změn (jen upravené chunky) ---
   async save() {
+    if (this.game) return;
     this.saveT = 0; this.dirtySave = false;
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
@@ -473,7 +486,7 @@ export class WorldMode {
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera, this.stream.drawList); }
-  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); this.terrain.dispose(); }
+  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
   stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

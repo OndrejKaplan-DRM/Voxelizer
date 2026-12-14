@@ -6,7 +6,10 @@ export function setPhysLevel(L) { setPhysL(L); PS = lvlSize(L); }
 import { pal } from '../core/palette.js';
 
 const solidV = (v) => v < 0 || (v !== 0 && isSolidType(pal.mat[v]));
-export function solidAt(W, x, y, z) { return solidV(W.sampleP(Math.floor(x / PS), Math.floor(y / PS), Math.floor(z / PS))); }
+// pevné kvádry mimo voxely (chaty v Ohnivé linii): [x0, y0, z0, x1, y1, z1] v metrech
+export const EXTRA = [];
+const inExtra = (x0, y0, z0, x1, y1, z1) => { for (const b of EXTRA) if (x1 > b[0] && x0 < b[3] && y1 > b[1] && y0 < b[4] && z1 > b[2] && z0 < b[5]) return true; return false; };
+export function solidAt(W, x, y, z) { return solidV(W.sampleP(Math.floor(x / PS), Math.floor(y / PS), Math.floor(z / PS))) || (EXTRA.length > 0 && inExtra(x, y, z, x, y, z)); }
 export function waterAt(W, x, y, z) { const v = W.sampleP(Math.floor(x / PS), Math.floor(y / PS), Math.floor(z / PS)); return v > 0 && pal.mat[v] === M_WATER; }
 export function boxHits(W, x0, y0, z0, x1, y1, z1) {
   const e = 1e-4;
@@ -14,7 +17,7 @@ export function boxHits(W, x0, y0, z0, x1, y1, z1) {
   const ay = Math.floor((y0 + e) / PS), by = Math.floor((y1 - e) / PS);
   const az = Math.floor((z0 + e) / PS), bz = Math.floor((z1 - e) / PS);
   for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) if (solidV(W.sampleP(x, y, z))) return true;
-  return false;
+  return EXTRA.length > 0 && inExtra(x0, y0, z0, x1, y1, z1);
 }
 // posune těleso {p (střed paty), hw, h} o d po ose (|d| < PS); kontroluje jen nově zasaženou vrstvu
 export function moveAxis(W, b, axis, d) {

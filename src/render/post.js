@@ -125,17 +125,18 @@ export class Post {
     const ac = r.autoClear; r.autoClear = false;
     const ar = r.info.autoReset; r.info.autoReset = false; r.info.reset();
     SOFT.near.value = camera.near; SOFT.far.value = camera.far;
+    // pozor: terrain.draw volá renderer.resetState(), který zruší i aktuální cíl Three.js → po každém průchodu ho vrátit
     if (!useRT) {
       this.path = 'direct'; SOFT.softOn.value = 0;
       r.setRenderTarget(null); r.clear();
-      T.draw(list, camera, 'opaque'); r.render(scene, camera);
-      T.draw(list, camera, 'water'); if (smoke) r.render(fx, camera);
+      T.draw(list, camera, 'opaque'); r.setRenderTarget(null); r.render(scene, camera);
+      T.draw(list, camera, 'water'); r.setRenderTarget(null); if (smoke) r.render(fx, camera);
       r.autoClear = ac; r.info.autoReset = ar; return;
     }
     this.ensure(r);
     r.setRenderTarget(this.rt); r.clear();
-    T.draw(list, camera, 'opaque'); r.render(scene, camera);
-    T.draw(list, camera, 'water');
+    T.draw(list, camera, 'opaque'); r.setRenderTarget(this.rt); r.render(scene, camera);
+    T.draw(list, camera, 'water'); r.setRenderTarget(this.rt);
     const u = this.mat.uniforms;
     u.fxOn.value = 0;
     if (smoke) {

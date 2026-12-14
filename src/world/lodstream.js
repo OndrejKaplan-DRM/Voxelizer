@@ -145,7 +145,8 @@ export class LodStreamer {
     camera.updateMatrixWorld();
     _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.terrain.frustum.call({ planes: this.planes }, _m);
     // 1) generování: seřazený seznam kandidátů se staví jen po změně výběru (nebo když dojde), ne v každém snímku
-    const maxGen = pool.size * 8, maxMesh = pool.size * 8;   // fronta v každém workeru (výsledky chodí jednou za snímek)
+    // fronta v každém workeru (výsledky chodí jednou za snímek); před spawnem hlubší, ať pomalé snímky nebrzdí načítání
+    const deep = this.loading ? 20 : 8, maxGen = pool.size * deep, maxMesh = pool.size * deep;
     this.gi = this.gi || 0; this.mi = this.mi || 0;
     if (this.gi < maxGen) {
       if (this.genI >= this.genList.length) {

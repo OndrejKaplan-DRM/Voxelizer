@@ -1,7 +1,7 @@
 import { fillInterior } from './padfill.js';
 // Fond workerů. Zdroj workeru je vložený do bundlu jako text (__WORKER_SRC__) → Blob URL.
 // Když Worker nejde vytvořit (CSP), úlohy běží na hlavním vlákně po malých dávkách.
-import { genChunk } from '../world/gen.js';
+import { genChunk, fuelMap } from '../world/gen.js';
 import { meshChunk } from './mesher.js';
 import { palSnapshot, pal } from './palette.js';
 
@@ -52,6 +52,7 @@ export class Pool {
       const m = this.queue.shift(); const t1 = performance.now();
       let r;
       if (m.t === 'gen') { const g = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz, m.ops); r = { t: 'gen', id: m.id, key: m.key, data: g.data || null, uni: g.uni || 0 }; }
+      else if (m.t === 'fuel') r = { t: 'fuel', id: m.id, r: fuelMap(m.world, m.seed, m.x0, m.z0, m.n, m.cell) };
       else { if (m.inner) fillInterior(m.P, m.D, m.uni); r = { t: 'mesh', id: m.id, key: m.key, ver: m.ver, r: meshChunk(m.P, this.MAT, this.RGB, !!m.inter), P: m.P }; }
       r.ms = performance.now() - t1;
       this.done(-1, r);
@@ -59,7 +60,7 @@ export class Pool {
   }
   done(i, d) {
     if (i >= 0) this.busy[i]--;
-    if (d.t === 'gen') { this.stats.gen++; this.stats.genMs += d.ms; } else { this.stats.mesh++; this.stats.meshMs += d.ms; }
+    if (d.t === 'gen') { this.stats.gen++; this.stats.genMs += d.ms || 0; } else if (d.t === 'mesh') { this.stats.mesh++; this.stats.meshMs += d.ms || 0; }
     const cb = this.cb.get(d.id); this.cb.delete(d.id);
     if (cb) cb(d);
   }

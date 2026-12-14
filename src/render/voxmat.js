@@ -10,6 +10,7 @@ export const SHARED = {
   fogNear: { value: 40 }, fogFar: { value: 90 },
   time: { value: 0 },
   night: { value: 0 },
+  amb: { value: 1 },       // jas neosvětlených objektů (kouř, úlomky, chaty) podle denní doby
   under: { value: 0 },
   vs: { value: 0.5 },
   flashP: { value: new THREE.Vector3() }, flashI: { value: 0 }, flashR: { value: 10 },

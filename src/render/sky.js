@@ -84,6 +84,7 @@ export class Sky {
     SHARED.skyCol.value.copy(lerpK(y, 4)); SHARED.gndCol.value.copy(lerpK(y, 5));
     SHARED.fogCol.value.copy(lerpK(y, 6));
     SHARED.night.value = THREE.MathUtils.clamp(-y * 5, 0, 1);
+    SHARED.amb.value = 0.2 + 0.8 * THREE.MathUtils.smoothstep(y, -0.12, 0.25);
     // v noci světlo „měsíce“ místo slunce, aby šlo něco vidět
     if (y < 0) { SHARED.sunDir.value.copy(sd).multiplyScalar(-1); SHARED.sunCol.value.setRGB(0.12, 0.14, 0.22); }
     this.mesh.position.copy(cam.position);

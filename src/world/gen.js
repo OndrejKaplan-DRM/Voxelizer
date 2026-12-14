@@ -294,6 +294,34 @@ export function treesIn(world, seed, x0, z0, x1, z1) {
   }
   return out;
 }
+// palivová mapa pro požár (src/game/fire.js): výšky, typ paliva a stromy na mřížce n × n buněk po `cell` m od (x0, z0).
+// Stejná pravidla povrchu jako generátor (pláž, sníh, skála podle sklonu) → tráva hoří, písek, skála, voda ne;
+// keře jsou palivo „křoviny“, stromy jdou jako koruny (poloměr z primitiv listí).
+const CON = { smrk: 1, borovice: 1 };
+export function fuelMap(world, seed, x0, z0, n, cell = 1) {
+  const W = WORLDS[world] || WORLDS.krajina, sea = W.sea, N = n * n;
+  const elev = new Float32Array(N), fuel = new Uint8Array(N);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) elev[i + j * n] = heightAt(world, seed, x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell, false);
+  const gm = 4, nm = Math.ceil(n * cell / gm) + 2, M = new Float32Array(nm * nm);
+  for (let j = 0; j < nm; j++) for (let i = 0; i < nm; i++) M[i + j * nm] = moist(seed, x0 + i * gm, z0 + j * gm);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const c = i + j * n, h = elev[c];
+    const hx = elev[Math.min(n - 1, i + 1) + j * n] - elev[Math.max(0, i - 1) + j * n], hz = elev[i + Math.min(n - 1, j + 1) * n] - elev[i + Math.max(0, j - 1) * n];
+    const slope = (Math.abs(hx) + Math.abs(hz)) / (2 * cell * 2) * 2;
+    let f = 1;
+    if (world === 'plocha') f = 1;
+    else if (h <= sea + 0.6) f = 0;
+    else if (h > 76 || h > 62 || slope > 1.1) f = 0;
+    fuel[c] = f;
+  }
+  const trees = [];
+  for (const t of treesIn(world, seed, x0, z0, x0 + n * cell, z0 + n * cell)) {
+    if (t.sp === 'ker') { const c = Math.floor((t.tx - x0) / cell) + Math.floor((t.tz - z0) / cell) * n; for (const d of [0, 1, -1, n, -n]) if (fuel[c + d]) fuel[c + d] = 3; continue; }
+    const b = t.T.box, CR = Math.max(1, Math.min(4.5, Math.max(b[3] - b[0], b[5] - b[2]) / 2 - 0.2));
+    trees.push({ x: +t.tx.toFixed(2), z: +t.tz.toFixed(2), CR: +CR.toFixed(2), H: +t.T.H.toFixed(1), y: +t.h.toFixed(2), top: +(b[4]).toFixed(1), con: !!CON[t.sp], sp: t.sp });
+  }
+  return { elev, fuel, trees, n, cell, x0, z0 };
+}
 // jeskyně: hladké pole (měřítka 8,5–21 m) → šum v uzlech mřížky po 4 voxelech a trilineárně (64× méně šumu)
 const CAVEG = new Float32Array(9 * 9 * 9);
 function caveGrid(N, ox, oy, oz, s) {
