@@ -264,7 +264,8 @@ export class Animals {
       if (kids || a.anger > 0) { a.st = 'charge'; a.tm = 6; sfx('hit.flesh', { x: a.x, y: a.y, z: a.z }, { vol: 0.2, rate: 0.5 }); }
     }
     if (a.st === 'charge') {
-      a.want = Math.atan2(pl.p.x - a.x, pl.p.z - a.z); a.spd = s.run; a.look = 0;
+      // zblízka zpomalí: s plnou rychlostí a omezeným otáčením by hráče jen obíhal (poloměr zatáčky v/ω > dosah útoku)
+      a.want = Math.atan2(pl.p.x - a.x, pl.p.z - a.z); a.spd = E.dp < 3 ? s.run * 0.6 : s.run; a.look = 0;
       if (E.dp < 1.2 && pl.p.y - a.y < 2.4 && a.y - pl.p.y < 1.2) {
         const d = Math.atan2(pl.p.x - a.x, pl.p.z - a.z); this.wm.hurt(18, 'divočák'); pl.v.x += Math.sin(d) * 7; pl.v.z += Math.cos(d) * 7; pl.v.y += 3; pl.ground = false;
         a.anger = 0; a.st = 'wander'; a.calm = 8; a.threat = { x: pl.p.x, z: pl.p.z, t: 5 }; this.charges = (this.charges || 0) + 1;
@@ -396,7 +397,7 @@ export class Animals {
       return;
     }
     if (a.flung > 0) { a.flung -= dt; a.x += a.vx * dt; a.z += a.vz * dt; a.y += a.bvy * dt; a.bvy -= 18 * dt; a.vx *= Math.exp(-1.5 * dt); a.vz *= Math.exp(-1.5 * dt); const gy = this.groundAt(a.x, a.z, a.y); if (gy != null && a.y <= gy) { a.y = gy; a.bvy = 0; a.vx *= 0.5; a.vz *= 0.5; } return; }
-    if (a.want != null) { const da = ang(a.want - a.yaw), tr = (a.st === 'flee' || a.st === 'hunt' ? 5 : 2.2) * dt; a.yaw += Math.max(-tr, Math.min(tr, da)); }
+    if (a.want != null) { const da = ang(a.want - a.yaw), tr = (a.st === 'flee' || a.st === 'hunt' || a.st === 'charge' ? 5 : 2.2) * dt; a.yaw += Math.max(-tr, Math.min(tr, da)); }
     const target = a.spd || 0; a.v += (target - a.v) * Math.min(1, dt * (target > a.v ? 2.5 : 4));
     a.ph += dt * (a.v * (s.bird ? 1 : 3.2 / s.len) + (a.air ? 14 : 0));
     const sc = 0.5 + 0.5 * a.age;

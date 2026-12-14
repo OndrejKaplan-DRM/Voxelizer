@@ -20,8 +20,11 @@
 - **Benchmark v menu**: doba snímku CPU + GPU bez omezení 60 Hz.
 - Nápověda s ovládáním hry a „Triky pod kapotou“, rozbory `docs/ANALYZA_0.8.md` a `docs/ROZVAHA_0.8.md`.
 - Obnova po ztrátě kontextu WebGL (TDR ovladače, uspání notebooku): terén a textury požáru se postaví znovu.
+- Benchmark měří svět mise i s předehřátou misí v pozadí, požár během měření běží a výsledek zůstane v panelu.
+- Shadery světa se překládají předem a paralelně už v menu (žádné zaškobrtnutí v prvním snímku mise a při prvním výbuchu).
+- Útočící divočák hráče už neobíhá (rychlejší otáčení, zblízka zpomalí).
 - Dotyková tlačítka podle režimu (hra: rozbuška a předpověď; sandbox: kopání, létání, velikost kostky, inventář).
-- Testy: `u_fire` (Node), `t9_ohniva`, `t10_vykon`, `t11_kontext`; t4 (detail při běhu) opět prochází.
+- Testy: `u_fire` (Node), `t9_ohniva`, `t10_vykon`, `t11_kontext`, `t12_bench`; t4 (detail při běhu) opět prochází.
 
 ## 0.7.0 – 2026-12-14
 - Menu po vzoru Sluneční soustavy 200: Pokračovat, Svět, Dílna, Nastavení, Ovládání, celá obrazovka, ukončit (uloží svět).

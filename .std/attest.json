@@ -1,1 +1,10 @@
-{}
+{
+  "F3": {
+    "value": {
+      "draw_calls_low": 630.0,
+      "tris_low_k": 273.0
+    },
+    "date": "2026-12-14",
+    "note": "Předvolba T460: 122–273 tisíc trojúhelníků v záběru (t10 4 směry, t11 mise Louka)"
+  }
+}

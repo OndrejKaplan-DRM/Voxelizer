@@ -60,6 +60,7 @@ class App {
     installBench(this);
     // předehřátí: krajina první mise se generuje už pod menu (workery), takže „Ohnivá linie → Louka“ je hned hratelná
     if (/noprewarm/.test(location.search)) this.noPrewarm = true;
+    if (/noprecompile/.test(location.search)) this.noPrecompile = true;   // jen pro srovnávací zkoušku
     setTimeout(() => { if (!this.world && !this.noPrewarm) { this.startGame('louka', true); } }, 400);
     addEventListener('keydown', () => initAudio(), { once: true });
     addEventListener('pointerdown', () => initAudio(), { once: true });

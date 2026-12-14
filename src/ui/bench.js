@@ -11,7 +11,8 @@ export function installBench(app) {
   const info = $('#benchInfo');
   info.textContent = 'Displej notebooku má 60 Hz a prohlížeč podle něj kreslí – víc než 60 snímků za sekundu na obrazovce neuvidíš. ' +
     'Benchmark proto měří skutečnou dobu snímku (výpočet + grafika) bez tohoto omezení. 120 FPS = snímek pod 8,3 ms. ' +
-    'Chceš-li 120 FPS opravdu vidět, potřebuješ monitor 120 Hz, nebo spusť Chrome s parametry --disable-gpu-vsync --disable-frame-rate-limit.';
+    'Chceš-li 120 FPS opravdu vidět, potřebuješ monitor 120 Hz, nebo spusť Chrome s parametry --disable-gpu-vsync --disable-frame-rate-limit. ' +
+    'Benchmark si založí vlastní misi Louka (rozehraná hra skončí) a po měření ji zahodí.';
   $('#mBench').onclick = () => { $('#benchOut').textContent = report(app, null); openPanel(app, '#bench'); };
   $('#benchRun').onclick = () => run(app);
 }
@@ -28,25 +29,44 @@ function report(app, R) {
   L.push('', `Snímků: ${R.n} · medián ${R.med.toFixed(2)} ms · 95 % pod ${R.p95.toFixed(2)} ms · 99 % pod ${R.p99.toFixed(2)} ms · nejhorší ${R.max.toFixed(1)} ms`,
     `→ kapacita ~${Math.round(1000 / R.med)} FPS (medián), ~${Math.round(1000 / R.p95)} FPS (95 % snímků)`,
     `CPU (simulace + příprava kreslení): medián ${R.cpu.toFixed(2)} ms · výbuch: nejhorší snímek ${R.boom.toFixed(1)} ms`,
-    `Terén: ${R.calls} volání kreslení, ${Math.round(R.tris / 1000)} k trojúhelníků v záběru, ${R.chunks} chunků · požár: ${R.burning} m² hoří, ${R.flames} plamenů`,
+    `Terén: ${R.calls} volání kreslení (${R.draws} rozsahů${R.multi ? ' v multi-draw' : ', bez WEBGL_multi_draw'}), ${Math.round(R.tris / 1000)} k trojúhelníků v záběru, ${R.chunks} chunků · požár: ${R.burning} m² hoří, ${R.flames} plamenů`,
     R.med <= 8.33 ? '✅ 120 FPS: ano (medián pod 8,3 ms)' : R.med <= 16.7 ? '⚠ 60 FPS ano, 120 FPS ne – zkus předvolbu s nižším rozlišením' : '❌ pod 60 FPS – sniž rozlišení v Nastavení',
     '', 'Tenhle text můžeš zkopírovat a poslat.');
   return L.join('\n');
 }
 
+// app.benchN / app.benchPre: kratší běh pro testy (snímky, sekundy požáru předem)
 async function run(app) {
-  const out = $('#benchOut'); out.textContent = 'Připravuji scénu (mise Louka, 60 s požáru)…';
-  if (!app.world || !app.world.game || app.world.game.M.id !== 'louka') app.startGame('louka');
+  const out = $('#benchOut'), btn = $('#benchRun');
+  if (app.benchOn) return null;
+  app.benchOn = true; btn.disabled = true;      // benchOn: otevřený panel benchmarku hru nepozastaví
+  try { return await measure(app, out); }
+  catch (e) { out.textContent = 'Benchmark selhal: ' + ((e && e.message) || e); return null; }
+  finally {
+    app.benchOn = false; app.hold = false; btn.disabled = false;
+    // měřicí scénu zahodit (60 s požáru, výbuch, hráč ve vzduchu); pro hraní předehřát čerstvou misi
+    if (app.world && app.world.benchScene) { app.world.dispose(); app.world = null; app.setMode('editor'); app.startGame('louka', true); }
+    openPanel(app, '#bench');
+  }
+}
+async function measure(app, out) {
+  const PRE = app.benchPre ?? 60;
+  out.textContent = `Připravuji scénu (nová mise Louka, ${PRE} s požáru)…`;
+  // čerstvá mise Louka bez brífinku: předehřátou převzít, jinak založit jako předehřátou (Game.activate se nezavolá)
+  if (!(app.world && app.world.prewarm && app.world.game && app.world.game.M.id === 'louka')) app.startGame('louka', true);
   const w = app.world, G = w.game;
+  w.prewarm = false; w.benchScene = true; app.setMode('world', false); openPanel(app, '#bench');
   await until(() => G.ready, 60000);
-  if (G.st === 'brief') { document.querySelector('#fireBrief').classList.remove('show'); G.start(); }
+  if (!G.ready) throw new Error('scéna se nenačetla do 60 s');
+  if (G.st === 'brief') G.start();
+  openPanel(app, '#bench');                     // brífink mohl mezitím otevřít Game.activate()
   app.hold = true;
-  // požár na 60 s bez kreslení
-  for (let i = 0; i < 60 * 30; i++) { w.update(1 / 30); if (i % 90 === 0) { out.textContent = `Připravuji scénu… ${Math.round(i / 18)} %`; await frame(); } }
+  // požár předem bez kreslení
+  for (let i = 0; i < PRE * 30; i++) { w.update(1 / 30); if (i % 90 === 0) { out.textContent = `Připravuji scénu… ${Math.round(i / (PRE * 0.3))} %`; await frame(); } }
   const f = G.fire; let sx = 0, sz = 0, n0 = 0; for (const c of f.burnList) { sx += f.cx(c); sz += f.cz(c); n0++; }
   const cx = n0 ? sx / n0 : G.M.cx, cz = n0 ? sz / n0 : G.M.cz;
   const gl = app.renderer.getContext(), px = new Uint8Array(4), T = [], C = [];
-  const N = 480; let boom = 0, placed = false;
+  const N = app.benchN || 480, iBoom = Math.min(200, Math.floor(N * 0.4)); let boom = 0, placed = false, modeOk = true;
   out.textContent = 'Měřím…';
   for (let i = 0; i < N;) {
     await frame();
@@ -56,21 +76,23 @@ async function run(app) {
       const a = i / N * Math.PI * 1.6, r = 95, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, c = f.idx(x, z);
       w.player.fly = true; w.player.p.set(x, (c >= 0 ? f.elev[c] : 30) + 18 + 10 * Math.sin(a * 2), z);
       w.player.yaw = Math.atan2(-(cx - x), -(cz - z)); w.player.pitch = -0.22; w.player.hp = 100; w.player.dead = false;
-      if (i === 200 && !placed) { placed = true; const bx = cx + f.windX * 40, bz = cz + f.windZ * 40, bc = f.idx(bx, bz); w.blasts.place(bx, bc >= 0 ? f.elev[bc] : 30, bz, 400, 1e9, 0, true); w.blasts.fireRemote(); }
+      if (i === iBoom && !placed) { placed = true; const bx = cx + f.windX * 40, bz = cz + f.windZ * 40, bc = f.idx(bx, bz); w.blasts.place(bx, bc >= 0 ? f.elev[bc] : 30, bz, 400, 1e9, 0, true); w.blasts.fireRemote(); }
       const a0 = performance.now();
       w.update(1 / 60); w.player.applyCamera(w.camera, 1 / 60);
       app.renderOnce();
       const a1 = performance.now();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);      // čeká na GPU
       const a2 = performance.now();
-      if (i > 8) { T.push(a2 - a0); C.push(a1 - a0); if (i >= 200 && i < 240) boom = Math.max(boom, a2 - a0); }
+      if (app.mode !== 'world' || app.world !== w) modeOk = false;
+      if (i > Math.min(8, N >> 3)) { T.push(a2 - a0); C.push(a1 - a0); if (i >= iBoom && i < iBoom + 40) boom = Math.max(boom, a2 - a0); }
       i++;
     }
     out.textContent = `Měřím… ${Math.round(i / N * 100)} %`;
   }
   app.hold = false;
   const st = w.terrain.stats;
-  const R = { n: T.length, med: q(T, 0.5), p95: q(T, 0.95), p99: q(T, 0.99), max: Math.max(...T), cpu: q(C, 0.5), boom, calls: st.calls, tris: st.tris, chunks: st.chunks, burning: f.stats.burning, flames: G.gfx.n };
+  if (!modeOk) throw new Error('během měření se přepnul režim nebo svět');
+  const R = { n: T.length, med: q(T, 0.5), p95: q(T, 0.95), p99: q(T, 0.99), max: Math.max(...T), cpu: q(C, 0.5), boom, calls: st.calls, draws: st.draws, multi: !!w.terrain.md, tris: st.tris, chunks: st.chunks, burning: f.stats.burning, flames: G.gfx.n };
   out.textContent = report(app, R);
   app.lastBench = R;
   return R;

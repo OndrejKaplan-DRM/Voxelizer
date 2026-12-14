@@ -115,7 +115,10 @@ export class FireGfx {
       gl.bindTexture(gl.TEXTURE_2D, null); this.rect = null; this.fcUp = false;
       return;
     }
-    const ps = () => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); };
+    const ps = () => {   // výchozí stav rozbalování (cizí kód mohl nechat FLIP_Y, ROW_LENGTH, SKIP_*)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+    };
     if (this.rect) {
       const [x, z, w, h] = this.rect; this.rect = null; ps();
       gl.bindTexture(gl.TEXTURE_2D, FIRE.tex);

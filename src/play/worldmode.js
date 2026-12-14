@@ -293,6 +293,7 @@ export class WorldMode {
   update(dt) {
     this.t += dt;
     const pl = this.player, ui = this.app.ui;
+    if (!this.compiled && (!this.game || this.game.gfx) && !this.app.noPrecompile) this.precompile(this.app.renderer);
     // spawn až po načtení okolí
     if (!this.spawned) {
       pl.applyCamera(this.camera, dt);
@@ -323,24 +324,7 @@ export class WorldMode {
     };
     if (locked && this.game) {
       if (actHit('fly') && this.app.settings.dev) { pl.fly = !pl.fly; pl.v.y = 0; }
-    } else if (locked) {
-      if (actHit('fly')) { pl.fly = !pl.fly; pl.v.y = 0; this.app.toast(pl.fly ? 'Létání zapnuto (Mezerník nahoru, C dolů)' : 'Létání vypnuto'); }
-      if (actHit('jump') && this.lastSpace && this.t - this.lastSpace < 0.3 && !pl.inWater) { pl.fly = !pl.fly; pl.v.y = 0; }
-      if (actHit('jump')) this.lastSpace = this.t;
-      // číslo vybere slot; znovu stejné číslo = hodnota položky + (větší kostka, těžší TNT, otočení modelu)
-      for (let i = 0; i < 9; i++) if (actHit('slot' + (i + 1))) { if (this.sel === i) this.itemStep(1); else this.sel = i; }
-      if (actHit('tBlock')) this.pick((s) => s.k === 'block');
-      if (actHit('tWand')) this.pick((s) => s.k === 'tool' && s.id === 'wand', { k: 'tool', id: 'wand' });
-      if (actHit('tModel')) this.pick((s) => s.k === 'model', { k: 'model', id: null });
-      if (actHit('tTnt')) this.pickTnt();
-      // kolečko = slot; se Shiftem nebo Ctrl = hodnota položky (nahoru +, dolů −)
-      if (IN.wheel) { if (IN.wheelMod) this.itemStep(-Math.sign(IN.wheel)); else this.sel = (this.sel + IN.wheel + 9) % 9; }
-      if (actHit('rot')) { this.rot = (this.rot + 1) % 4; this.app.toast('Model otočen o ' + this.rot * 90 + '°'); }
-      if (actHit('bigger')) this.itemStep(1);
-      if (actHit('smaller')) this.itemStep(-1);
-      if (actHit('time')) { this.sky.speed = this.sky.speed === 1 ? 60 : 1; this.app.toast(this.sky.speed > 1 ? 'Čas zrychlen 60×' : 'Čas normálně'); }
-      if (actHit('noclip')) { pl.noclip = !pl.noclip; this.app.toast(pl.noclip ? 'Průchod zdmi zapnut' : 'Průchod zdmi vypnut'); }
-    }
+    } else if (locked) this.sandboxKeys(pl);
     pl.update(Math.min(dt, 0.05), inp);
     for (const [e, x] of pl.events) this.onPlayerEvent(e, x);
     pl.events.length = 0;
@@ -374,34 +358,7 @@ export class WorldMode {
     }
     if (pl.dead && !this.game && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) this.respawn();
     if (this.game) { this.hl.visible = false; if (locked && !pl.dead) this.game.input(h, dt); else this.game.ringA.visible = this.game.ringB.visible = false; }
-    else if (locked && h && !pl.dead) {
-      this.digT -= dt; this.placeT -= dt;
-      if (IN.clicked[0] && this.hitAnimal()) this.digT = 0.35;
-      // dvojklik levým = vzít materiál, na který míříš, do vybraného slotu (touchpad nemá prostřední tlačítko)
-      if (IN.clicked[0]) {
-        if (this.t - this.lastL < 0.32 && this.lastLV > 0) { this.slots[this.sel] = { k: 'block', v: this.lastLV }; ui.hotbar(); this.app.toast('Materiál do slotu ' + (this.sel + 1) + ': ' + (pal.name[this.lastLV] || 'barva')); this.lastL = -9; this.digT = 0.3; }
-        else { this.lastL = this.t; this.lastLV = h.v; }
-      }
-      if (IN.mouse[0] && this.digT <= 0) { this.dig(h); this.digT = IN.clicked[0] ? 0.25 : 0.2; }
-      if (IN.mouse[2] && this.placeT <= 0) {
-        this.placeT = IN.clicked[2] ? 0.25 : 0.2;
-        if (it.k === 'block') this.place(h, it.v);
-        else if (it.k === 'tool' && it.id === 'tnt' && IN.clicked[2]) {
-          const kg = it.kg || 50, live = this.blasts.charges.filter((q) => q.st === 'fuse' || q.st === 'burn').length;
-          if (this.blasts.relight((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS)) this.app.toast('Nálož znovu zapálena.');
-          else if (live >= 6) this.app.toast('Najednou můžou hořet nejvýš 6 náloží (zhaslé se nepočítají).');
-          else if (this.stock[kg] <= 0) this.app.toast(`Došly nálože ${kg} kg. Další za ${Math.ceil(TNT[kg].regen - this.stockT[kg])} s, nebo je doplň v inventáři (Tab).`);
-          else { this.stock[kg]--; this.app.ui.hotbar(); this.blasts.place((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg, TNT[kg].fuse, this.player.yaw); this.app.toast(`TNT ${kg} kg položeno, šňůra hoří ${TNT[kg].fuse} s. Uteč!`); }
-        }
-        else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 70);
-        else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 4; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
-        else if (it.k === 'model' && IN.clicked[2]) {
-          const m = LIB.list.find((q) => q.id === it.id);
-          if (m) this.stamp(h, m); else this.app.toast('Ve slotu není model. Otevři inventář (E) a vyber model z Dílny.');
-        }
-      }
-      if (IN.clicked[1]) { this.slots[this.sel] = { k: 'block', v: h.v }; ui.hotbar(); }
-    }
+    else if (locked && h && !pl.dead) this.sandboxActions(h, it, ui, dt);
     // prostředí
     this.sky.update(dt, this.camera);
     SHARED.time.value = this.t;
@@ -414,7 +371,7 @@ export class WorldMode {
     this.stream.update(this.camera, 4);
     this.parts.update(dt); this.debris.update(dt);
     // vítr: směr a síla podle semínka, pomalé kolísání a nárazy (ve hře ho řídí mise)
-    if (this.game) this.game.update(dt, anyPanel());
+    if (this.game) this.game.update(dt, anyPanel() && !this.app.benchOn);
     else { const a = this.windA + Math.sin(this.t * 0.013) * 0.5, sp = this.windS * (0.75 + 0.25 * Math.sin(this.t * 0.07) + 0.15 * Math.sin(this.t * 0.31)); WIND.x = Math.cos(a) * sp; WIND.z = Math.sin(a) * sp; }
     // zdraví se pomalu vrací
     if (!pl.dead && pl.hp < 100 && this.t - (this.hurtT || -99) > 6) { pl.hp = Math.min(100, pl.hp + dt * 2); this.app.ui.hp && this.app.ui.hp(pl.hp); }
@@ -429,6 +386,66 @@ export class WorldMode {
     // ukládání
     this.saveT += dt;
     if (this.dirtySave && this.saveT > 20) this.save();
+  }
+  // shadery Three.js (obloha, voda, kouř, plameny, chaty, zvířata, kompozice) přeložit předem a bez blokování
+  // (KHR_parallel_shader_compile), ne až v prvním snímku mise; na Windows (ANGLE → D3D11) je překlad pomalý.
+  // Výstup je lineární a bez tónování → programy pro plátno i pro cíl kreslení jsou tytéž.
+  // Bez rozšíření (swiftshader, starší prohlížeče) synchronně – zastavení přijde v menu, ne v prvním snímku mise.
+  precompile(r) {
+    this.compiled = true;
+    const P = this.post, cam = this.camera, S = [[this.scene, cam], [this.fxScene, cam], [P.scene, P.cam], [P.sceneD, P.cam]];
+    try {
+      if (r.compileAsync && r.extensions.has('KHR_parallel_shader_compile')) Promise.all(S.map(([s, c]) => r.compileAsync(s, c))).catch(() => {});
+      else for (const [s, c] of S) r.compile(s, c);
+    } catch (e) { /* překlad se pak stane při prvním kreslení */ }
+  }
+  // klávesy sandboxu (ve hře je obsluhuje Game.input)
+  sandboxKeys(pl) {
+    if (actHit('fly')) { pl.fly = !pl.fly; pl.v.y = 0; this.app.toast(pl.fly ? 'Létání zapnuto (Mezerník nahoru, C dolů)' : 'Létání vypnuto'); }
+    if (actHit('jump') && this.lastSpace && this.t - this.lastSpace < 0.3 && !pl.inWater) { pl.fly = !pl.fly; pl.v.y = 0; }
+    if (actHit('jump')) this.lastSpace = this.t;
+    // číslo vybere slot; znovu stejné číslo = hodnota položky + (větší kostka, těžší TNT, otočení modelu)
+    for (let i = 0; i < 9; i++) if (actHit('slot' + (i + 1))) { if (this.sel === i) this.itemStep(1); else this.sel = i; }
+    if (actHit('tBlock')) this.pick((s) => s.k === 'block');
+    if (actHit('tWand')) this.pick((s) => s.k === 'tool' && s.id === 'wand', { k: 'tool', id: 'wand' });
+    if (actHit('tModel')) this.pick((s) => s.k === 'model', { k: 'model', id: null });
+    if (actHit('tTnt')) this.pickTnt();
+    // kolečko = slot; se Shiftem nebo Ctrl = hodnota položky (nahoru +, dolů −)
+    if (IN.wheel) { if (IN.wheelMod) this.itemStep(-Math.sign(IN.wheel)); else this.sel = (this.sel + IN.wheel + 9) % 9; }
+    if (actHit('rot')) { this.rot = (this.rot + 1) % 4; this.app.toast('Model otočen o ' + this.rot * 90 + '°'); }
+    if (actHit('bigger')) this.itemStep(1);
+    if (actHit('smaller')) this.itemStep(-1);
+    if (actHit('time')) { this.sky.speed = this.sky.speed === 1 ? 60 : 1; this.app.toast(this.sky.speed > 1 ? 'Čas zrychlen 60×' : 'Čas normálně'); }
+    if (actHit('noclip')) { pl.noclip = !pl.noclip; this.app.toast(pl.noclip ? 'Průchod zdmi zapnut' : 'Průchod zdmi vypnut'); }
+  }
+  // kopání, stavění, nálože a razítka modelů v sandboxu (h = cíl paprsku, it = položka ve slotu, dt = krok)
+  sandboxActions(h, it, ui, dt) {
+    this.digT -= dt; this.placeT -= dt;
+    if (IN.clicked[0] && this.hitAnimal()) this.digT = 0.35;
+    // dvojklik levým = vzít materiál, na který míříš, do vybraného slotu (touchpad nemá prostřední tlačítko)
+    if (IN.clicked[0]) {
+      if (this.t - this.lastL < 0.32 && this.lastLV > 0) { this.slots[this.sel] = { k: 'block', v: this.lastLV }; ui.hotbar(); this.app.toast('Materiál do slotu ' + (this.sel + 1) + ': ' + (pal.name[this.lastLV] || 'barva')); this.lastL = -9; this.digT = 0.3; }
+      else { this.lastL = this.t; this.lastLV = h.v; }
+    }
+    if (IN.mouse[0] && this.digT <= 0) { this.dig(h); this.digT = IN.clicked[0] ? 0.25 : 0.2; }
+    if (IN.mouse[2] && this.placeT <= 0) {
+      this.placeT = IN.clicked[2] ? 0.25 : 0.2;
+      if (it.k === 'block') this.place(h, it.v);
+      else if (it.k === 'tool' && it.id === 'tnt' && IN.clicked[2]) {
+        const kg = it.kg || 50, live = this.blasts.charges.filter((q) => q.st === 'fuse' || q.st === 'burn').length;
+        if (this.blasts.relight((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS)) this.app.toast('Nálož znovu zapálena.');
+        else if (live >= 6) this.app.toast('Najednou můžou hořet nejvýš 6 náloží (zhaslé se nepočítají).');
+        else if (this.stock[kg] <= 0) this.app.toast(`Došly nálože ${kg} kg. Další za ${Math.ceil(TNT[kg].regen - this.stockT[kg])} s, nebo je doplň v inventáři (Tab).`);
+        else { this.stock[kg]--; this.app.ui.hotbar(); this.blasts.place((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg, TNT[kg].fuse, this.player.yaw); this.app.toast(`TNT ${kg} kg položeno, šňůra hoří ${TNT[kg].fuse} s. Uteč!`); }
+      }
+      else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 70);
+      else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 4; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
+      else if (it.k === 'model' && IN.clicked[2]) {
+        const m = LIB.list.find((q) => q.id === it.id);
+        if (m) this.stamp(h, m); else this.app.toast('Ve slotu není model. Otevři inventář (E) a vyber model z Dílny.');
+      }
+    }
+    if (IN.clicked[1]) { this.slots[this.sel] = { k: 'block', v: h.v }; ui.hotbar(); }
   }
   // kamera nesmí skončit ve zdi: bez průchodu zdmi se hráč vyprostí a oko se stáhne k tělu; s průchodem (N) obraz ztmavne a rozmaže
   guardCamera(dt) {
