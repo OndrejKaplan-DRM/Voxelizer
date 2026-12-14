@@ -10,6 +10,8 @@ export function initAudio() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     AU.ctx = ctx;
+    // skrytá karta: zvuk (vítr, prostředí) se uspí, po návratu probudí
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
     AU.master = ctx.createGain(); AU.master.gain.value = AU.vol * 0.8;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     AU.lp = ctx.createBiquadFilter(); AU.lp.type = 'lowpass'; AU.lp.frequency.value = 20000;

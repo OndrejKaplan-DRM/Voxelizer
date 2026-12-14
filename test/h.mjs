@@ -23,6 +23,8 @@ export async function open(opts = {}) {
   await page.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://127.0.0.1:8731')) return r.continue(); return r.abort(); });
   await page.goto('http://127.0.0.1:8731/' + (opts.q || ''));
   await page.waitForFunction(() => !!window.__vox, null, { timeout: 60000 });
+  // úvodní menu zavřít (testy t8 ho zkoušejí samy, s opts.menu)
+  if (!opts.menu) await page.evaluate(() => { document.querySelector('#menu').classList.remove('show'); window.__vox.app.started = true; });
   return { browser, page, errs };
 }
 export async function snap(page, file) {

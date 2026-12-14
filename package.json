@@ -1,6 +1,6 @@
 {
   "name": "voxelizer",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Voxelizer – Dílna voxelových modelů a procházení voxelového světa (Three.js, WebGL2)",
   "type": "module",

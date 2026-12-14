@@ -1,4 +1,4 @@
-import { actHit, setKeys } from './ui/keymap.js';
+import { act, actHit, setKeys } from './ui/keymap.js';
 // Voxelizer – vstupní bod: renderer, fond workerů, přepínání Dílna/Svět, smyčka, automatická kvalita, testovací API.
 import * as THREE from 'three';
 import { Pool } from './core/pool.js';
@@ -7,19 +7,28 @@ import { WorldMode } from './play/worldmode.js';
 import { UI } from './ui/ui.js';
 import { initInput, endFrame, IN, hit } from './ui/input.js';
 import { initTouch, TOUCH, setTouch } from './ui/touch.js';
+import { initNav, openPanel, closePanels, anyPanel, NAV, back } from './ui/menu.js';
 import { initAudio, setVolume, sfx, bankStats } from './audio/audio.js';
 import { VERSION } from './core/const.js';
 import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const DEF = { keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
+const SETV = 2;
+const DEF = { sv: SETV, keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
 class App {
   constructor() {
     this.settings = { ...DEF };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('vox-settings') || '{}')); } catch (e) { /* */ }
+    // nová verze nastavení: dočasné stavy (dotyk, rozlišení snížené automatikou) se vrátí na výchozí, klávesy a hlasitost zůstanou
+    if (this.settings.sv !== SETV) { this.settings.touch = 'auto'; this.settings.scale = DEF.scale; this.settings.q = DEF.q; this.settings.sv = SETV; }
     setKeys(this.settings.keys);
     const canvas = document.getElementById('c');
+    // kontrola při startu: bez WebGL2 čitelná hláška místo černé obrazovky
+    if (!document.createElement('canvas').getContext('webgl2')) {
+      document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#111;color:#eee;font:18px sans-serif;padding:2em;text-align:center">Voxelizer potřebuje WebGL 2. Zapni v prohlížeči hardwarovou akceleraci nebo zkus Chrome, Edge či Firefox.</div>');
+      throw new Error('WebGL2 není k dispozici');
+    }
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // vlastní shadery řeší gamu samy
     this.renderer.setClearColor(0x000000);
@@ -32,10 +41,14 @@ class App {
     this.mode = null;
     initTouch(this);
     this.setMode('editor');
+    initNav(this); this.started = false;
     this.editor.generate('strom', { druh: 'dub', seme: 3, variabilita: 35 }, true);
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
-    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked && !TOUCH.on) this.lock(); });
+    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked && !TOUCH.on && !anyPanel()) this.lock(); });
+    // dotyk v režimu „samo“ se vypne, jakmile se pohne skutečná myš (notebook s dotykovým displejem)
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && TOUCH.on && TOUCH.force === 'auto' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2)) setTouch(false); });
+    this.ui.menuState(); openPanel(this, '#menu');
     addEventListener('keydown', () => initAudio(), { once: true });
     addEventListener('pointerdown', () => initAudio(), { once: true });
     this.fpsA = 60; this.lowT = 0; this.highT = 0; this.last = performance.now();
@@ -53,23 +66,27 @@ class App {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
     this.editor.resize(w, h); if (this.world) this.world.resize(w, h);
   }
-  setMode(m) {
+  setMode(m, lock) {
     if (m === 'world' && !this.world) return this.openWorldStart();
+    this.started = true;
     if (this.mode === 'world' && m !== 'world' && document.pointerLockElement) document.exitPointerLock();
     this.mode = m;
     this.editor.activate(m === 'editor');
     this.ui.mode(m);
-    if (m === 'world') { this.ui.hotbar(); }
+    if (m === 'world') { this.ui.hotbar(); if (lock) this.lock(); }   // přepnutí kliknutím: rovnou hrát, bez dalšího kliknutí
+    this.ui.menuState();
   }
   openWorldStart() {
     document.getElementById('wsCont').style.display = this.world ? '' : 'none';
-    this.ui.show('#worldStart');
+    openPanel(this, '#worldStart');
   }
-  startWorld(type, seed) {
+  async startWorld(type, seed, fresh) {
     if (this.world) this.world.dispose();
+    if (fresh) { const { del } = await import('./core/store.js'); await del('worlds', `v4:${type}:${seed}`); }
+    this.settings.lastWorld = { type, seed }; this.saveSettings();
     this.world = new WorldMode(this, { type, seed, q: this.settings.q });
     this.world.resize(innerWidth, innerHeight);
-    this.setMode('world');
+    this.setMode('world', true);
   }
   lock() { const c = this.renderer.domElement; if (c.requestPointerLock) { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* */ } } }
   giveModel(id) {
@@ -80,19 +97,25 @@ class App {
   step(dt) {
     // globální klávesy
     if (actHit('debug')) this.ui.toggle('#dbg');
-    if (actHit('help') && this.mode === 'world') this.ui.toggle('#help');
+    if (actHit('help')) { if (document.getElementById('help').classList.contains('show')) back(this); else openPanel(this, '#help'); }
     if (this.mode === 'world' && actHit('inv')) {
-      const inv = document.getElementById('inv');
-      if (inv.classList.contains('show')) { this.ui.hide(inv); this.lock(); } else { this.ui.inventory(); this.ui.show(inv); if (document.pointerLockElement) document.exitPointerLock(); }
+      if (document.getElementById('inv').classList.contains('show')) back(this); else { this.ui.inventory(); openPanel(this, '#inv'); }
+    }
+    if (this.mode === 'editor' && hit('Tab') && !anyPanel()) this.ui.toggleEdPanel();   // Tab v Dílně = panel nástrojů (úzké okno)
+    // Alt (podržet) = volná myš: klikni na lištu, slot nebo tlačítko; puštěním se hra zase zamkne
+    if (this.mode === 'world' && !TOUCH.on) {
+      const free = act('free');
+      if (free && IN.locked) { NAV.own = true; this.freeMouse = true; document.exitPointerLock(); }
+      if (!free && this.freeMouse) { this.freeMouse = false; if (!anyPanel()) this.lock(); }
     }
     // dotyk: bez zámku myši; „hraje se“, dokud není otevřený panel
     if (TOUCH.on) IN.locked = this.mode === 'world' && !document.querySelector('.panel.show');
-    if (actHit('switch')) this.setMode(this.mode === 'editor' ? 'world' : 'editor');
+    if (actHit('switch')) this.setMode(this.mode === 'editor' ? 'world' : 'editor', true);
     if (this.mode === 'world' && this.world) {
       if (this.pendingModel) { this.world.slots[8] = { k: 'model', id: this.pendingModel }; this.pendingModel = null; this.ui.hotbar(); }
       this.world.update(dt);
     } else this.editor.update(dt);
-    document.getElementById('clickPlay').classList.toggle('show', this.mode === 'world' && !IN.locked && !document.getElementById('inv').classList.contains('show') && !document.getElementById('worldStart').classList.contains('show') && !!this.world && this.world.spawned);
+    document.getElementById('clickPlay').classList.toggle('show', this.mode === 'world' && !IN.locked && !this.freeMouse && !anyPanel() && !!this.world && this.world.spawned);
     document.getElementById('loading').classList.toggle('show', this.mode === 'world' && !!this.world && !this.world.spawned);
   }
   renderOnce() { if (this.mode === 'world' && this.world) this.world.render(this.renderer); else this.editor.render(this.renderer); }
@@ -109,6 +132,9 @@ class App {
       if (this.fpsA < 45) { this.lowT += dt; this.highT = 0; } else if (this.fpsA > 58) { this.highT += dt; this.lowT = 0; } else { this.lowT = 0; this.highT = 0; }
       const S = this.settings;
       if (this.lowT > 3) { this.lowT = 0; if (S.scale > 0.6) S.scale = +(S.scale - 0.1).toFixed(2); else if (S.q > 1.25) S.q = +(S.q - 0.25).toFixed(2); this.applySettings(); this.toast(`Automatická kvalita: rozlišení ${Math.round(S.scale * 100)} %, detail ${S.q}`); }
+      // dohrávání nestíhá (víc než 40 % uzlů čeká déle než 8 s): ubrat detail, ne rozlišení – generování je na procesoru
+      const st = this.world.stream.stats; if (st.needed && st.pending / st.needed > 0.4) this.backT = (this.backT || 0) + dt; else this.backT = 0;
+      if (this.backT > 8 && S.q > 1.5) { this.backT = 0; S.q = Math.max(1.5, +(S.q - 0.5).toFixed(2)); this.applySettings(); this.toast(`Okolí se nestíhá dohrávat: detail snížen na ${S.q}`); }
       if (this.highT > 12 && S.scale < 0.85) { this.highT = 0; S.scale = +(S.scale + 0.05).toFixed(2); this.applySettings(); }
     }
     if (!this._hudT || now - this._hudT > 250) { this._hudT = now; this.ui.hud(this.world && this.mode === 'world' ? this.world.stats() : null, this.fpsA); }

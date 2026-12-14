@@ -1,4 +1,4 @@
-# Stav – 2026-12-14 (verze 0.6.0, etapa 1.9)
+# Stav – 2026-12-14 (verze 0.7.0, etapa 2.0)
 
 Hotovo:
 - Jádro: chunky 32³, paleta 4 096 barev (32 materiálů světa + 240 barev editoru + vlastní), greedy meshing s per-vertex AO a volbou úhlopříčky, 3 workery (Blob), záložní běh na hlavním vlákně, streamování s prioritou podle vzdálenosti a pohledu, omezené nahrávání na GPU (3 meshe/snímek), okamžitý přemesh po kopání.
@@ -63,3 +63,15 @@ Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91
   - Terén: 22–33 paprsků výhozu (černé šmouhy, rýhy do 35 cm), vytržené kusy země 15–55 cm, hořící pahýly a kmeny 20–70 s.
   - Oprava: arrival() se zacyklil na hranici Z = 40 (rekurze) – teď přímý výpočet.
   - Testy t1–t7 OK, t5 počítá meze z blast.js × BOOST.
+
+- 0.7.0 (E2.0, 2026-12-14, po Ondrově zpětné vazbě k 0.6.0): ovládání a pohodlí.
+  - Menu `#menu` (src/ui/menu.js): navigátor oken – vždy jen jedno okno, Esc o krok zpět, ztráta zámku myši ve hře otevře menu, klik mimo zavře inventář/nápovědu/nastavení. Ikony ☰ ⛶ ⏻ nahoře, ⏻ uloží a zkusí zavřít kartu (jinak panel „kartu zavři sám“).
+  - Klávesy: běh oba Shifty, krčení C + oba Ctrl, Alt podržet = volná myš, Tab/E inventář, F1/H nápověda, F2 Dílna↔Svět bez pauzy, +/− a ][ mění položku; v Dílně Tab schová panel (≤ 820 px tlačítko 🧰).
+  - Inventář: velikosti kostek, zásoby nálží (50 kg 12/30 s, 400 kg 4/90 s, 3 200 kg 2/240 s), doplnit; klik/dvojklik/číslo nad položkou; v liště klik na vybraný slot +1, pravý −1; stejné číslo znovu +1; kolečko se Shift/Ctrl mění položku; dvojklik levým ve světě nabere materiál.
+  - Opravy: uhaslé nálože se nepočítají do limitu 6; nastavení má verzi `sv` (SETV) – při změně reset dotyku, rozlišení a detailu; dotykový režim auto se vypne pohybem myši.
+  - Svět se stejným seedem se načte s úpravami (záměr), volba „Začít znovu“ ho smaže.
+  - Automatika: když > 40 % uzlů čeká 8 s, detail −0,5 (min 1,5) s hláškou; HUD „okolí N %“.
+  - Zvířata (7 druhů): + liška (loví zajíce a kachny na souši, soumrak), divočák (tlupa, ryje, se selaty útočí na hráče 18 HP, odhodí ho), kachna (plave po hladině, zobe, odletí a vrátí se na vodu). Rozmnožování (sytý dospělý s partnerem do 25 m, strop n + 4), mláďata chodí za matkou. Druhy jako data: `pred`, `brave`, `swim`.
+  - Kontrola WebGL2 při startu, zvuk se uspí ve skryté kartě, CHANGELOG.md, LICENSE, standardy (.std/, etapa S2 splněna).
+  - Testy: t1–t3, t5–t8 OK. t4 (detail při běhu) v tomto kontejneru padá i na buildu 0.6.0 (běh 15–48 % místo ≥ 75 %) – prostředí nebo starší regrese, ne změna 0.7.0; ověřit znovu.
+  - Rozbor ovládání: Claude Doc https://claude.ai/artifact/RyfmS1qv98wHth9MMxYPvK
