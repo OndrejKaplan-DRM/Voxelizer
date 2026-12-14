@@ -129,7 +129,7 @@ void main(){
       vec3 lc = tt < 30.0 ? vec3(1.0, 0.12, 0.05) : tt < 60.0 ? vec3(1.0, 0.45, 0.06) : tt < 120.0 ? vec3(1.0, 0.82, 0.12) : vec3(0.85, 0.9, 1.0);
       float fill = (1.0 - smoothstep(0.0, 150.0, tt)) * 0.3;
       lit = mix(lit, lit * 0.55 + lc * 0.35, fill);
-      lit = mix(lit, lc * (0.9 + 0.8 * night), line * 0.9);
+      lit = mix(lit, lc * (0.85 - 0.35 * night), line * (0.85 - 0.25 * night));
     }
   }
   float a = 1.0;

@@ -36,6 +36,10 @@ class App {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // vlastní shadery řeší gamu samy
     this.renderer.setClearColor(0x000000);
+    // ztráta kontextu WebGL (slabé iGPU ve Windows, TDR): Three.js obnoví své objekty samo, terén a textury požáru
+    // jsou vlastní GL → po obnově se postaví znovu a chunky se přemeshují z dat (zůstala v paměti)
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.glLost = true; }, false);
+    canvas.addEventListener('webglcontextrestored', () => { this.glLost = false; if (this.world && this.world.restoreGL) this.world.restoreGL(); }, false);
     const hc = navigator.hardwareConcurrency || 4;
     this.pool = new Pool(Math.max(1, Math.min(3, hc - 1)));
     initInput(canvas);
@@ -86,6 +90,7 @@ class App {
     this.editor.activate(m === 'editor');
     this.ui.mode(m);
     if (m === 'world') { this.ui.hotbar(); if (lock) this.lock(); }   // přepnutí kliknutím: rovnou hrát, bez dalšího kliknutí
+    document.body.classList.toggle('game', m === 'world' && !!(this.world && this.world.game));
     this.ui.menuState();
   }
   openWorldStart() {
@@ -151,7 +156,7 @@ class App {
     document.getElementById('clickPlay').classList.toggle('show', this.mode === 'world' && !IN.locked && !this.freeMouse && !anyPanel() && !!this.world && this.world.spawned);
     document.getElementById('loading').classList.toggle('show', this.mode === 'world' && !!this.world && !this.world.spawned);
   }
-  renderOnce() { if (this.mode === 'world' && this.world) this.world.render(this.renderer); else this.editor.render(this.renderer); }
+  renderOnce() { if (this.glLost) return; if (this.mode === 'world' && this.world) this.world.render(this.renderer); else this.editor.render(this.renderer); }
   loop(now) {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;

@@ -51,7 +51,7 @@ export function installFireUI(ui) {
     const forest = f.stats.forest0 ? Math.round(100 * (1 - f.stats.forestBurnt / f.stats.forest0)) : 100;
     $('#ghForest').textContent = `🌲 ${forest} %`;
     $('#ghBurn').textContent = `🔥 ${Math.round(f.stats.burnt / 100) / 10} ha · hoří ${f.stats.burning} m²`;
-    const al = A.world.animals.list.filter((a) => !a.s.bird && !a.dead).length;
+    const al = A.world.animals.list.filter((a) => !a.s.bird && !a.dead && a.init).length;
     $('#ghAni').textContent = `🦌 ${al}/${G.animals0}`;
     $('#ghHot').classList.toggle('show', (G.hot || 0) > 0.35);
     $('#ghFc').textContent = G.showFc ? 'M předpověď: zap' : 'M předpověď: vyp';

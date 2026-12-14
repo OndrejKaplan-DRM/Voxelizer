@@ -33,11 +33,14 @@ export function initTouch(app) {
     ['fly', '✈', 'Létání', 'tap'], ['tTnt', '🧨', 'TNT (znovu = 50 / 400 / 3 200 kg)', 'tap'],
     ['smaller', '−', 'Menší kostka', 'tap'], ['bigger', '+', 'Větší kostka', 'tap'],
     ['inv', '☰', 'Inventář', 'tap'], ['run', '»', 'Běh (přepínač)', 'toggle'],
+    ['detonate', '📡', 'Ohnivá linie: rozbuška', 'tap'], ['forecast', '🗺', 'Ohnivá linie: předpověď', 'tap'],
   ];
   const pad = el('div', 'tpad'); root.append(pad);
   const btnEls = {};
   for (const [id, ic, title, kind] of B) {
     const b = el('button', 'tb', ic); b.title = title; b.dataset.id = id; pad.append(b); btnEls[id] = b;
+    // tlačítka jen pro hru / jen pro sandbox (ať ovládání nezabírá víc plochy)
+    if (id === 'detonate' || id === 'forecast') b.classList.add('gOnly'); else if (id === 'm0' || id === 'fly' || id === 'smaller' || id === 'bigger' || id === 'inv') b.classList.add('sOnly');
     const down = (e) => {
       e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) { /* */ }
       if (kind === 'm0') { IN.mouse[0] = true; IN.clicked[0] = true; }

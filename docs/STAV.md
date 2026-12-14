@@ -1,4 +1,4 @@
-# Stav – 2026-12-14 (verze 0.7.0, etapa 2.0)
+# Stav – 2026-12-14 (verze 0.8.0, etapa 2.0)
 
 Hotovo:
 - Jádro: chunky 32³, paleta 4 096 barev (32 materiálů světa + 240 barev editoru + vlastní), greedy meshing s per-vertex AO a volbou úhlopříčky, 3 workery (Blob), záložní běh na hlavním vlákně, streamování s prioritou podle vzdálenosti a pohledu, omezené nahrávání na GPU (3 meshe/snímek), okamžitý přemesh po kopání.
@@ -75,3 +75,27 @@ Publikace: artefakt https://claude.ai/artifact/LhrCvehE53rPt8jmNxiTf3 (slug 9f91
   - Kontrola WebGL2 při startu, zvuk se uspí ve skryté kartě, CHANGELOG.md, LICENSE, standardy (.std/, etapa S2 splněna).
   - Testy: t1–t3, t5–t8 OK. t4 (detail při běhu) v tomto kontejneru padá i na buildu 0.6.0 (běh 15–48 % místo ≥ 75 %) – prostředí nebo starší regrese, ne změna 0.7.0; ověřit znovu.
   - Rozbor ovládání: Claude Doc https://claude.ai/artifact/RyfmS1qv98wHth9MMxYPvK
+
+- 0.8.0 (2026-12-14, větev v0.8-turbo): turbo pro T460 a hra Ohnivá linie. Zadání Ondry: hra na T460 pomalá → 120 FPS, start do 8 s, zachovat grafiku a exploze, a z voxelů a výbuchů udělat zajímavou dynamickou hru s neotřelými nápady a víc než 4 matematicko-algoritmickými triky.
+  - **Rozbor 0.7.0** (`docs/ANALYZA_0.8.md`):
+    - start 8,7 s;
+    - CPU snímku při běhu 4,5 ms (medián), p99 17,5 ms; hlavní žrout byly kolize 2 cm (3,9 ms/snímek);
+    - 1 976 uzlů, 1 M quadů, 117–310 volání kreslení, DoF každý snímek.
+  - **Turbo**:
+    - `src/render/terrain.js` (mega-buffer, buddy, multi-draw + gl_DrawID, statický index s pootočenými vrcholy, ořez směrů stěn a záběru);
+    - `src/core/quality.js` (T460 / vyvážená / kino), kolize v PHYS_L 2 (4 cm);
+    - `src/render/post.js` (přímá cesta / kouř v ½ rozlišení s gl_FragDepth, jedna kompozice);
+    - generátor s mezipamětí sloupců a stromů, sklon a vlhkost na hrubé mřížce, jeskyně trilineárně;
+    - fronty streamování bez řazení v každém snímku, předehřátí první mise.
+  - **Výsledek** (sandbox, 1 worker): start 2,0 s; CPU 0,6 / 1,7 / 5,1 ms (medián / p90 / p99); terén 2–3 volání, 77–176 k trojúhelníků u spawnu; generování chunku 0,4–1,4 ms; menu → mise hratelná 2,6–3,4 s.
+  - **Ohnivá linie** (`src/game/`, `docs/ROZVAHA_0.8.md`):
+    - `fire.js`: událostní Dijkstra, elipsa větru Anderson 1983, svah McArthur, koruny, spotting, výbuch, voda, déšť, předpověď;
+    - `firegfx.js`: textura stavu s mipmapami pro záři, izochrony, plameny, žhavé částice, kouř;
+    - `cabins.js`, `missions.js` (4 mise + volná hra), `game.js` (počasí, blesky, nástroje, rozbuška se zpožďovači, kruh bezpečí, teplo, zvířata, skóre a hvězdy);
+    - `src/audio/firesnd.js` (procedurální oheň, déšť, hudba); `src/ui/fireui.js` (výběr misí, brífink, HUD, mapa, výsledky); `src/ui/bench.js` (benchmark).
+  - **Vyvážení**: simulace bez zásahu – mise 1 obě chaty shoří (~3 min), mise 2 všechny 3, mise 3 jedna ze tří přežije, mise 4 vše. Jednoduchý robot (řada 50 kg napříč předpovědí 35+ m od chat + voda) misi 1 vyhraje.
+  - **Odolnost**: ztráta kontextu WebGL (TDR ovladače, uspání) → terén se po obnovení postaví znovu z dat v paměti, textury požáru se vytvoří znovu (t11_kontext). Dotyková tlačítka podle režimu: ve hře rozbuška a předpověď, v sandboxu kopání, létání, velikost kostky a inventář.
+  - **Testy**: u_fire (Node, 8 scénářů), t9_ohniva (tok menu → výsledek, výbuch v požáru, voda, varování), t10_vykon (rozpočty), t11_kontext (ztráta a obnovení kontextu). Regrese 2026-12-14: u_fire, t1–t11 OK; t4 opět prochází (běh 97 % detailu).
+    - t6 nejdřív spadl (telefon na šířku: ovládání 20,1 % plochy > 20 %) kvůli dvěma novým tlačítkům → tlačítka podle režimu, teď 16,6 %.
+    - t7 (divočák zaútočí) je náhodný (`Math.random` v chování zvířat): 0.8.0 23 z 24 pokusů, 0.7.0 12 z 12 – rozdíl na tak malém vzorku nerozlišitelný. Při neúspěchu vyleze divočák na něco vyššího (o 2–3 m nad hráče) a nedosáhne. Že zvířata občas lezou po korunách stromů (až 6 m nad zemí), platí i pro 0.7.0.
+  - **Neověřeno**: skutečná GPU HD 520 (benchmark v menu ⏱ to změří); poslech zvuku a hudby; dotyk ve hře; vyvážení misí 2–4 hraním; 60 Hz displej omezuje FPS na obrazovce (Chrome --disable-gpu-vsync --disable-frame-rate-limit).

@@ -57,7 +57,8 @@ export class Game {
     // chaty: nejrovnější místo bez stromů do 14 m od zadaného bodu
     for (const [dx, dz] of M.cabins) {
       let best = null;
-      for (let k = 0; k < 120; k++) {
+      for (let k = 0; k < 900; k++) {
+        if (k === 120 && best && best.s < 1.2) break;
         const a = k * 2.399, rr = Math.sqrt(k) * 1.3, x = M.cx + dx + Math.cos(a) * rr, z = M.cz + dz + Math.sin(a) * rr;
         let lo = 1e9, hi = -1e9, ok = true;
         for (let j = -3; j <= 3 && ok; j++) for (let i = -4; i <= 4; i++) { const c = f.idx(x + i, z + j); if (c < 0 || !f.fuel[c]) { ok = false; break; } const h = f.elev[c]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
@@ -81,6 +82,7 @@ export class Game {
         break;
       }
     }
+    for (const a of A.list) a.init = true;
     this.animals0 = A.list.filter((a) => !a.s.bird && !a.dead).length;
     this.st = 'brief';
     if (!wm.prewarm) this.activate();
@@ -122,7 +124,13 @@ export class Game {
     WIND.x = f.windX * f.U * g; WIND.z = f.windZ * f.U * g;
     if (playing) {
       this.applyWeather(T);
-      for (const q of this.ignQ) if (!q.done && T >= q.t) { q.done = true; f.ignite(q.x, q.z, T, q.r); this.strike(q.x, q.z, q.t === 0); }
+      for (const q of this.ignQ) if (!q.done && T >= q.t) {
+        q.done = true;
+        // zapálení na nejbližším palivu do 40 m (bod mise může padnout do vody nebo na skálu)
+        let x = q.x, z = q.z, c0 = f.idx(x, z);
+        if (c0 < 0 || !f.fuel[c0]) { let bd = 1e9; f.forCells(q.x, q.z, 40, (c, d) => { if (d < bd && f.fuel[c] && f.state[c] === 0) { bd = d; x = f.cx(c); z = f.cz(c); } }); }
+        f.ignite(x, z, T, q.r); this.strike(x, z, q.t === 0);
+      }
       if (this.M.lightning && T >= this.lightT && this.st === 'play') {
         this.lightT = T + this.M.lightning.every * (0.6 + this.rnd() * 0.8);
         // blesk do lesa daleko od hráče a chat
@@ -205,6 +213,7 @@ export class Game {
     if (actHit('forecast')) { this.showFc = !this.showFc; this.say(this.showFc ? 'Předpověď požáru zapnuta (čáry po 30 s)' : 'Předpověď vypnuta'); }
     if (actHit('detonate')) this.detonate();
     for (let i = 0; i < 5; i++) if (actHit('slot' + (i + 1))) wm.sel = i;
+    if (actHit('tTnt')) wm.sel = (wm.sel + 1) % wm.slots.length;     // dotyk (🧨) a X: další nástroj
     if (IN.wheel && !IN.wheelMod) wm.sel = (wm.sel + IN.wheel + wm.slots.length) % wm.slots.length;
     const pt = h ? new THREE.Vector3((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS) : null;
     // kruh bezpečí
@@ -216,7 +225,12 @@ export class Game {
       if (kg || id === 'water') {
         const key = kg || 'water';
         if (this.stock[key] <= 0) this.say('Došly ' + (key === 'water' ? 'vodní vaky' : `nálože ${kg} kg`) + '.', 2, true);
-        else { this.stock[key]--; this.used[key]++; wm.blasts.place(pt.x, pt.y, pt.z, key, 1e9, wm.player.yaw, true); this.say(key === 'water' ? 'Vodní vak položen. Odpal rozbuškou (G).' : `Nálož ${kg} kg připravena (${wm.blasts.charges.filter((c) => c.remote && c.st === 'fuse').length} čeká). Odejdi a odpal (G).`, 2); }
+        else {
+          this.stock[key]--; this.used[key]++; wm.blasts.place(pt.x, pt.y, pt.z, key, 1e9, wm.player.yaw, true);
+          const rH = kg ? rangeAt(140, kg * BOOST) : 0, nearC = kg ? this.cabins.list.find((c) => c.st !== 'lost' && Math.hypot(c.x - pt.x, c.z - pt.z) < rH) : null;
+          if (nearC) this.say(`Pozor: ${nearC.name} je ${Math.round(Math.hypot(nearC.x - pt.x, nearC.z - pt.z))} m od nálože – výbuch ji do ~${Math.round(rH)} m rozmetá.`, 4, true);
+          else this.say(key === 'water' ? 'Vodní vak položen. Odpal rozbuškou (G).' : `Nálož ${kg} kg připravena (${wm.blasts.charges.filter((c) => c.remote && c.st === 'fuse').length} čeká). Odejdi a odpal (G).`, 2);
+        }
       } else if (id === 'det') this.detonate();
     }
     if (id === 'torch' && IN.mouse[2] && pt && this.st === 'play') {
@@ -257,7 +271,7 @@ export class Game {
   }
   // --- konec a skóre ---
   score() {
-    const f = this.fire, A = this.wm.animals.list.filter((a) => !a.s.bird), alive = A.filter((a) => !a.dead).length;
+    const f = this.fire, A = this.wm.animals.list.filter((a) => !a.s.bird && a.init), alive = A.filter((a) => !a.dead).length;
     const cab = this.cabins.saved, cabN = this.cabins.list.length;
     const forest = f.stats.forest0 ? 1 - f.stats.forestBurnt / f.stats.forest0 : 1;
     const land = f.stats.fuel0 ? 1 - f.stats.burnt / f.stats.fuel0 : 1;
@@ -265,13 +279,14 @@ export class Game {
     const parts = [['Zachráněné chaty', cab + ' / ' + cabN, cab * 1000], ['Les nezasažený', Math.round(forest * 100) + ' %', Math.round(forest * 2500)],
       ['Nespálená plocha', Math.round(land * 100) + ' %', Math.round(land * 1500)], ['Zvířata naživu', alive + ' / ' + this.animals0, alive * 40], ['Ušetřené nálože', '', left]];
     const total = parts.reduce((s, p) => s + p[2], 0);
-    const stars = total >= this.M.stars[1] ? 3 : total >= this.M.stars[0] ? 2 : cab > 0 ? 1 : 0;
+    const win = this.result ? this.result.win : cab > 0;
+    const stars = !win || !cab ? 0 : total >= this.M.stars[1] ? 3 : total >= this.M.stars[0] ? 2 : 1;
     return { parts, total, stars };
   }
   finish(win, why = '') {
     if (this.st === 'end') return;
     this.st = 'end'; this.audio.end(win);
-    const s = this.score(); this.result = { win, why, ...s, T: this.T };
+    this.result = { win }; const s = this.score(); this.result = { win, why, ...s, T: this.T };
     if (win && this.M.id !== 'volna') {
       try { const P = JSON.parse(localStorage.getItem('vox-fire') || '{}'); const o = P[this.M.id] || {}; P[this.M.id] = { best: Math.max(o.best || 0, s.total), stars: Math.max(o.stars || 0, s.stars) }; localStorage.setItem('vox-fire', JSON.stringify(P)); } catch (e) { /* */ }
     }

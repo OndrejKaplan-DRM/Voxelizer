@@ -15,6 +15,7 @@ import { Particles } from '../render/particles.js';
 import { Post } from '../render/post.js';
 import { Terrain } from '../render/terrain.js';
 import { Game } from '../game/game.js';
+import { FIRE } from '../game/firetex.js';
 import { anyPanel } from '../ui/menu.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
@@ -299,7 +300,7 @@ export class WorldMode {
       if (this.stream.readyNear()) {
         this.stream.loading = false;
         if (!this.loadedPlayer) pl.spawnAt(pl.p.x, pl.p.z);
-        this.spawned = true; this.app.toast(document.body.dataset.touch === '1' ? 'Vítej ve světě. Joystick = chůze, tažení = rozhlížení, klepnutí = stavět, podržení = kopat.' : 'Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
+        this.spawned = true; if (!this.game) this.app.toast(document.body.dataset.touch === '1' ? 'Vítej ve světě. Joystick = chůze, tažení = rozhlížení, klepnutí = stavět, podržení = kopat.' : 'Vítej ve světě. Klikni do obrazu a hraj (H = nápověda).');
       }
       this.sky.update(dt, this.camera);
       SHARED.time.value = this.t;
@@ -486,6 +487,13 @@ export class WorldMode {
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera, this.stream.drawList); }
+  // po obnovení kontextu WebGL: nový terénní renderer, chunky znovu do mega-bufferu, textury požáru se vytvoří samy
+  restoreGL() {
+    this.terrain = new Terrain(this.app.renderer); this.post.terrain = this.terrain; this.stream.terrain = this.terrain;
+    for (const W of this.lod.levels) for (const c of W.chunks.values()) c.gpu = null;   // místa ve starém bufferu neplatí
+    this.stream.remeshAll(); this.stream.dirtyVis = true;
+    FIRE.tex = null; FIRE.ftex = null;    // FireGfx.upload je vytvoří znovu z aktuálního stavu požáru
+  }
   dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
   stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }

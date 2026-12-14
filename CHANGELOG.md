@@ -1,5 +1,28 @@
 # Změny
 
+## 0.8.0 – 2026-12-14 · Turbo pro T460 a hra Ohnivá linie
+- **Hra Ohnivá linie**: lesní požár hasíš výbuchy.
+  - Kráter a výhoz dělají pás bez paliva, rázová vlna nad 35 kPa sfoukne plameny, nad 50 kPa padají stromy.
+  - Nástroje: vodní vak, protioheň, rozbuška se zpožďovači.
+  - 4 mise a volná hra, předpověď požáru promítnutá do terénu, mapa, skóre a hvězdy.
+  - Zvířata utíkají před ohněm, chaty hoří a padají.
+  - Procedurální zvuk ohně a hudba podle nebezpečí.
+- **Požár**: událostní Dijkstra na mřížce 1 m s elipsou větru (Anderson 1983) a svahem (McArthur), korunový požár, žhavé částice, noc a déšť.
+- **Turbo jádro**:
+  - vlastní WebGL2 renderer terénu (jeden vertex buffer, buddy alokátor, multi-draw + `gl_DrawID`, statický index, ořez odvrácených stěn): 2–3 volání kreslení místo 117–310;
+  - kolize ve 4 cm (3,9 → 0,4 ms);
+  - předvolby kvality T460 / vyvážená / kino (= vzhled 0.7.0);
+  - kouř a oheň v ½ rozlišení s měkkým okrajem;
+  - jeden kompoziční průchod a obloha až po terénu;
+  - generátor 2–4,7× rychlejší;
+  - předehřátí první mise pod menu.
+- **Měření** (sandbox): start světa 8,7 → 2,0 s, CPU snímku při běhu 4,5 → 0,6 ms (medián), p99 17,5 → 5,1 ms.
+- **Benchmark v menu**: doba snímku CPU + GPU bez omezení 60 Hz.
+- Nápověda s ovládáním hry a „Triky pod kapotou“, rozbory `docs/ANALYZA_0.8.md` a `docs/ROZVAHA_0.8.md`.
+- Obnova po ztrátě kontextu WebGL (TDR ovladače, uspání notebooku): terén a textury požáru se postaví znovu.
+- Dotyková tlačítka podle režimu (hra: rozbuška a předpověď; sandbox: kopání, létání, velikost kostky, inventář).
+- Testy: `u_fire` (Node), `t9_ohniva`, `t10_vykon`, `t11_kontext`; t4 (detail při běhu) opět prochází.
+
 ## 0.7.0 – 2026-12-14
 - Menu po vzoru Sluneční soustavy 200: Pokračovat, Svět, Dílna, Nastavení, Ovládání, celá obrazovka, ukončit (uloží svět).
 - Esc = o krok zpět ve všech oknech; inventář zavře Tab, E, Esc, pravé tlačítko i klik mimo; jen jedno okno naráz.

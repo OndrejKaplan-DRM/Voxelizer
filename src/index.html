@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Voxelizer</title>
-<meta name="claude:search" content="Voxelový sandbox v prohlížeči ve stylu Minecraftu se dvěma rozhraními. V Dílně se modelují objekty z barevných kostiček a generátory tvarů (stromy, koule, torus, Saturn, kašna, domek); ve Světě se prochází, plave, létá, kope a staví v nekonečné krajině s lesy, jezery, jeskyněmi a dnem i nocí. Pohled z první osoby, 3D grafika WebGL.">
+<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu: v Ohnivé linii hasíš lesní požár výbuchy – kladeš nálože na rozbušku, děláš protipožární pásy, kropíš vodními vaky a sleduješ předpověď šíření ohně promítnutou do krajiny. K tomu sandbox Svět (procházení, kopání, stavění, výbuchy, den a noc) a Dílna na modelování z kostiček. Pohled z první osoby, 3D grafika WebGL.">
 <style>
 :root { --bg: rgba(22,26,32,.92); --fg: #e8ecf2; --mut: #9aa6b6; --acc: #5cc8ff; --acc2: #ffb547; --bd: rgba(255,255,255,.12); }
 * { box-sizing: border-box; }
@@ -88,11 +88,12 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross, body:no
 #ghFc { color: var(--mut); font-size: 11px; }
 #gMap { position: fixed; top: 46px; right: 10px; width: 200px; height: 200px; display: none; z-index: 12; border-radius: 10px; border: 1px solid var(--bd); image-rendering: pixelated; pointer-events: none; }
 #gMap.show { display: block; }
+body:not(.game) .tb.gOnly, body.game .tb.sOnly { display: none !important; }
 #fireMenu { min-width: min(520px, 94vw); } .fmItem { width: 100%; text-align: left; margin: 4px 0; display: block; } .fmItem b { font-size: 15px; } .fmStars { float: right; color: var(--acc2); }
 .fmSub { color: var(--mut); font-size: 12px; margin-top: 2px; }
 #fireBrief { max-width: min(620px, 94vw); } #fbText { font-size: 14px; line-height: 1.45; } #fbTips { color: #cfd7e2; font-size: 13px; padding-left: 18px; } #fbFacts { color: var(--acc2); font-size: 12px; margin: 8px 0; }
 #fireEnd table { width: 100%; border-collapse: collapse; margin: 8px 0; } #fireEnd td { padding: 4px 6px; border-bottom: 1px solid var(--bd); } #fireEnd td:last-child { text-align: right; font-variant-numeric: tabular-nums; } #fireEnd tr.tot td { font-weight: 800; color: var(--acc2); border-bottom: 0; font-size: 16px; }
-#bench { max-width: min(560px, 94vw); } #benchOut { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #0008; padding: 8px; border-radius: 6px; max-height: 50vh; overflow: auto; }
+#bench { max-width: min(560px, 94vw); } .tricks { font-size: 12.5px; line-height: 1.4; padding-left: 20px; max-width: 760px; } .tricks li { margin: 4px 0; } #benchOut { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #0008; padding: 8px; border-radius: 6px; max-height: 50vh; overflow: auto; }
 body[data-touch="1"] #gMap { width: 120px; height: 120px; } body[data-touch="1"] #gHud { font-size: 11px; min-width: 0; }
 #hp { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); width: 220px; height: 7px; border-radius: 4px; background: #0008; display: none; z-index: 10; overflow: hidden; }
 #hp.show { display: block; } #hp > div { height: 100%; background: linear-gradient(90deg, #c0392b, #e67e22); width: 100%; }
@@ -171,8 +172,8 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
   <div class="mtitle"><b>Voxel</b>izer <span id="mver"></span></div>
   <div class="msub">Ohnivá linie · Svět z voxelů · Dílna modelů</div>
   <div class="mgrid">
-    <button id="mCont" class="prim big">▶ Pokračovat</button>
-    <button id="mFire" class="big">🔥 Ohnivá linie – hra</button>
+    <button id="mFire" class="prim big">🔥 Ohnivá linie – hra</button>
+    <button id="mCont" class="big">▶ Pokračovat</button>
     <button id="mWorld" class="big">🌍 Svět – nový nebo uložený</button>
     <button id="mEd" class="big">🧰 Dílna</button>
     <button id="mSet" class="big">⚙ Nastavení</button>
@@ -214,6 +215,13 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <tr><td colspan="2"><b>Všude</b></td></tr>
 <tr><td>Esc</td><td>o krok zpět: zavře otevřené okno, ve hře otevře menu, v menu se vrátí do hry · ☰ menu · ⛶ celá obrazovka · ⏻ uložit a ukončit</td></tr>
 <tr><td>F1 / H · F2 · F3</td><td>ovládání · přepnout Dílna ↔ Svět (hra běží dál, nic se nepauzuje) · ladicí údaje</td></tr>
+<tr><td colspan="2"><b>Ohnivá linie (hra)</b></td></tr>
+<tr><td>1 – 5 · kolečko</td><td>TNT 50 kg · TNT 400 kg · vodní vak · zápalník (protioheň) · rozbuška</td></tr>
+<tr><td>Pravé tlačítko</td><td>položit nálož / vodní vak (čekají na rozbušku, bliká dioda) · se zápalníkem podržet = zapalovat trávu před sebou</td></tr>
+<tr><td>G · M</td><td>rozbuška (odpálí všechny nálože v rychlém sledu; když stojíš ve smrtelném dosahu, napřed varuje) · předpověď požáru (izochrony po 30 s promítnuté do terénu i do mapy)</td></tr>
+<tr><td>Kruhy u cíle</td><td>červený = smrtelný přetlak 300 kPa, žlutý = poškození plic 70 kPa (TNT ×10) – při odpalu stůj za žlutým kruhem</td></tr>
+<tr><td>Jak hasit</td><td>kráter + výhoz = pás bez paliva · rázová vlna nad ~35 kPa sfoukne plameny (tráva se ale často rozhoří znovu) · nad 50 kPa padají stromy → bez korun oheň nepřeskočí · vodní vak uhasí kruh 12 m a navlhčí ho na minuty · spáleniště a voda = bezpečí</td></tr>
+<tr><td>Požár</td><td>do kopce každých 10° dvakrát rychleji · po větru rychle, proti větru pomalu · jehličnany chytají snáz a hořící koruny hází žhavé částice desítky metrů dopředu · v noci je vlhčí vzduch a oheň zpomalí</td></tr>
 <tr><td colspan="2"><b>Svět</b></td></tr>
 <tr><td>W A S D</td><td>chůze · Shift (levý i pravý) běh · C nebo Ctrl (levý i pravý) krčení, na hraně nespadneš · Mezerník skok</td></tr>
 <tr><td>F / 2× Mezerník</td><td>létání (Mezerník nahoru, C dolů, Shift rychle)</td></tr>
@@ -236,7 +244,19 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <tr><td colspan="2"><b>Dotyk (mobil, tablet)</b></td></tr>
 <tr><td>Svět</td><td>joystick vlevo = chůze (na okraji běh) · tažení prstem = rozhlížení · klepnutí = stavět / položit · podržení = kopat · tlačítka vpravo: skok, krčení, kopat, stavět, létání, TNT, velikost −/+, inventář, běh</td></tr>
 <tr><td>Dílna</td><td>1 prst = nástroj · 2 prsty = otáčet, roztáhnout = přiblížit, zakroutit = náklon · 3 prsty = posun · dvojí klepnutí = zaměřit · podržení = opačná akce · lišta vpravo: panel, ✋ ruka (1 prst otáčí), ◐ opak, zpět, znovu, výchozí pohled</td></tr>
-</table></div>
+</table>
+<h3>Triky pod kapotou (0.8.0)</h3>
+<ol class="tricks">
+<li><b>Jedno volání kreslení na celý terén.</b> Všechny chunky leží v jednom vertex bufferu; místo přiděluje buddy alokátor (uvolnění = sloučení s „kamarádem“ XOR offsetem), při nedostatku se buffer zdvojí kopií přímo na GPU. Kreslí se přes WEBGL_multi_draw a počátek a měřítko chunku si shader vyzvedne z float textury podle gl_DrawID.</li>
+<li><b>Index bez indexů.</b> Úhlopříčka quadu podle AO se neřeší indexy, ale pootočením pořadí vrcholů – stačí jeden statický index 4q + {0,1,2,0,2,3} pro celý svět a z workeru jdou jen vrcholy (8 B).</li>
+<li><b>Odvrácené stěny se nekreslí vůbec.</b> Quady jsou v chunku seřazené podle normály; stěna s normálou +X je vidět jen z poloprostoru x &gt; rovina, takže u chunku „před“ kamerou odpadne polovina vrcholů ještě před GPU.</li>
+<li><b>Kouř za čtvrtinu.</b> Obláčky a plameny se kreslí do polovičního rozlišení; do jeho hloubkového bufferu se nejdřív zapíše nejvzdálenější hloubka 2 × 2 pixelů (gl_FragDepth) a měkký okraj se počítá z plné hloubky scény.</li>
+<li><b>Požár jako Dijkstra v reálném čase.</b> Buňka má předběžný čas vznícení, halda na typovaných polích vybírá nejbližší; směrová rychlost z Huygensovy elipsy (poměr délky a šířky podle Andersona 1983) a McArthurova pravidla svahu z tabulky. Předpověď je tentýž algoritmus bez náhody nad kopií polí („minimum travel time“) – po každém výbuchu se přepočte po dávkách 1,5 ms.</li>
+<li><b>Destrukce v prostoru textury.</b> Ohoření, popel, žár a spálené koruny jsou textura nad územím: terénní shader je čte ve všech úrovních detailu, listí nad spálenou buňkou zahazuje po voxelech – bez jediného přemeshování. Mipmapy textury jsou zároveň „2D šíření světla“: záře ohně na okolí je jedno čtení z rozmazané úrovně.</li>
+<li><b>Izochrony vyhlazené derivacemi.</b> Čáry předpovědi po 30 s kreslí shader z času příchodu: |fract(t/30) − ½| / fwidth(t/30) dá stejně tenkou čáru zblízka i zdálky.</li>
+<li><b>Generátor 2–4,7× rychlejší.</b> Sloupec výšek se drží v LRU mezipaměti a fond workerů posílá svislý stoh chunků do stejného workeru (afinita); sklon a vlhkost jsou hladké funkce, takže se počítají na hrubé mřížce a interpolují; šum jeskyní se vzorkuje jen v uzlech po 4 voxelech a trilineárně (64× méně volání šumu).</li>
+<li><b>Výbuch podle Kingeryho–Bulmashe</b> řídí i hašení: dosah sfouknutí, rozmetání paliva a lámání stromů jsou vzdálenosti, kde přetlak klesne na 35, 70 a 50 kPa (bisekce na monotónní funkci).</li>
+</ol></div>
 <script src="app.js"></script>
 </body>
 </html>

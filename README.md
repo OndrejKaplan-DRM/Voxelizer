@@ -1,11 +1,13 @@
 # Voxelizer
 
-„Hezčí Minicraft“ v prohlížeči. Dvě rozhraní:
+„Hezčí Minicraft“ v prohlížeči s hrou **Ohnivá linie** (lesní požár, proti kterému bojuješ výbuchy) a dvěma rozhraními:
 
 - **Dílna** – modelování voxelových objektů (kreslit, mazat, barvit, kapátko, výplň, kouzelná hůlka s posunem/otočením/zrcadlením/kopií, kvádr, zrcadlení X/Y/Z, undo/redo, generátory: krychle, koule, válec, kužel, torus, pyramida, strom 8 druhů, Saturn, kašna, domek), knihovna modelů, export a import `.vox.json`.
 - **Svět** – nekonečná krajina (kopce, hory se sněhem, jezera a moře, jeskyně s krystaly, lesy 8 druhů stromů, květiny), chůze, běh, skok, krčení (na hraně nespadneš), plavání, létání, kopání, stavění, výbuch s rázovou vlnou, razítko modelů z Dílny, den a noc s hvězdami a měsícem, mraky, ukládání změn.
 
-Cílový stroj: Lenovo T460 (Intel HD 520). Voxel světa = 0,5 m.
+Cílový stroj: Lenovo T460 (Intel HD 520). Předvolba T460: voxely 4 cm u nohou, dohled 600 m, terén jedním voláním kreslení (multi-draw). Předvolba „kino“ = 1 cm jako v 0.7.0.
+
+- **Ohnivá linie** – 4 mise a volná hra: nálože na rozbušku (50 a 400 kg, TNT ×10), vodní vak, protioheň, předpověď požáru (M), mapa, skóre. Rozvaha: `docs/ROZVAHA_0.8.md`. Výkon: `docs/ANALYZA_0.8.md`.
 
 ## Spuštění
 ```
