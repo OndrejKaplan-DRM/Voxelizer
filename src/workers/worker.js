@@ -18,10 +18,11 @@ self.onmessage = (e) => {
   if (m.t === 'mesh') {
     const t0 = performance.now();
     if (m.inner) fillInterior(m.P, m.D, m.uni);
-    const r = meshChunk(m.P, MAT, RGB);
+    const r = meshChunk(m.P, MAT, RGB, !!m.inter);
     const ms = performance.now() - t0;
     const tr = [m.P.buffer];
-    if (r) { for (const s of [r.o, r.t]) if (s) tr.push(s.pos.buffer, s.col.buffer, s.idx.buffer); }
+    if (r && m.inter) tr.push(r.I.buffer, r.cnt.buffer);
+    else if (r) { for (const s of [r.o, r.t]) if (s) tr.push(s.pos.buffer, s.col.buffer, s.idx.buffer); }
     self.postMessage({ t: 'mesh', id: m.id, key: m.key, ver: m.ver, r, ms, P: m.P }, tr);
   }
 };

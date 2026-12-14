@@ -13,6 +13,7 @@ import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
 import { Sky } from '../render/sky.js';
 import { Particles } from '../render/particles.js';
 import { Post } from '../render/post.js';
+import { Terrain } from '../render/terrain.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
@@ -35,20 +36,24 @@ export const TNT = { 50: { fuse: 10, R: 2.9, max: 12, regen: 30, name: 'soudek' 
 const KGS = [50, 400, 3200];
 
 export class WorldMode {
-  constructor(app, { type = 'krajina', seed = 1234, q = 1.5 } = {}) {
+  constructor(app, { type = 'krajina', seed = 1234, quality = null } = {}) {
+    const Q = quality || { q: 1, minL: 2, range: 600, dof: false, lowFx: true };
     this.app = app; this.type = type; this.seed = seed;
     const W = WORLDS[type] || WORLDS.krajina;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, 1400);
+    this.fxScene = new THREE.Scene();      // kouř, oheň, prstence: kreslí se po vodě (s efekty v ½ rozlišení)
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, Q.range * 1.3);
     this.lod = new LodWorld({ yMin: W.yMin, yMax: W.yMax, below: B.tmavykamen });
     this.world = this.lod.L0;
     this.lod.gen = (L, cx, cy, cz) => genChunk(type, seed, L, cx, cy, cz, this.lod.opsFor({ L, cx, cy, cz }));
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
     this.sky = new Sky(this.scene);
     this.parts = new Particles(this.scene);
-    this.smoke = new Smoke(this.scene); this.blasts = new Blasts(this);
-    this.post = new Post(); this.post.enabled = app.settings.dof !== false;
-    this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, scene: this.scene, matO: this.matO, matT: this.matT, worldType: type, seed, q });
+    this.smoke = new Smoke(this.fxScene); this.blasts = new Blasts(this);
+    this.terrain = new Terrain(app.renderer);
+    this.post = new Post(this.terrain, this.fxScene); this.post.enabled = !!Q.dof; this.post.lowFx = Q.lowFx !== false;
+    this.post.smokeN = () => this.smoke.n + this.rings.length + (this.fxCount ? this.fxCount() : 0);
+    this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, terrain: this.terrain, worldType: type, seed, q: Q.q, range: Q.range, minL: Q.minL });
     this.player = new Player(this.lod);
     this.animals = new Animals(this);
     this.debris = new Debris(this.scene, (x, z, y) => this.animals.groundAt(x, z, y));
@@ -78,7 +83,11 @@ export class WorldMode {
     this.load();
   }
   get id() { return `v4:${this.type}:${this.seed}`; }
-  setQuality(q) { this.stream.q = q; this.stream.dirtySel = true; }
+  // předvolba kvality za běhu (detail, nejjemnější úroveň, dohled, rozmazání, kouř v ½ rozlišení)
+  setQuality(E) {
+    const s = this.stream; s.q = E.q; s.minL = E.minL; s.range = E.range; s.dirtySel = true;
+    this.post.enabled = !!E.dof; this.post.lowFx = E.lowFx !== false;
+  }
 
   // --- úpravy světa ---
   edit(x, y, z, v) { const r = this.lod.region(x, y, z, x, y, z, () => v); for (const c of r.touched) this.touched.add(c); return r.n > 0; }
@@ -179,9 +188,9 @@ export class WorldMode {
     for (let i = 0; i < 70; i++) { const g = 0.25 + Math.random() * 0.2; this.parts.spawn(c.x + (Math.random() - 0.5) * 2, c.y, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3, g, g, g, 2.5 + Math.random() * 2, 0.6, -0.04); }
     // rázová vlna
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 48), new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
-    ring.position.copy(c); ring.rotation.x = -Math.PI / 2; ring.userData.t = 0; this.scene.add(ring); this.rings.push(ring);
+    ring.position.copy(c); ring.rotation.x = -Math.PI / 2; ring.userData.t = 0; this.fxScene.add(ring); this.rings.push(ring);
     const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.9, depthWrite: false }));
-    flash.position.copy(c); flash.userData.t = 0; flash.userData.flash = true; this.scene.add(flash); this.rings.push(flash);
+    flash.position.copy(c); flash.userData.t = 0; flash.userData.flash = true; this.fxScene.add(flash); this.rings.push(flash);
     // hráč: odhození a otřes
     const dp = this.player.p.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(c); const dist = dp.length();
     if (dist < r * VS * 5) { const k = 14 / (1 + dist * dist * 0.15); dp.normalize().multiplyScalar(k); this.player.v.add(dp); this.player.v.y += k * 0.3; }
@@ -386,8 +395,8 @@ export class WorldMode {
     SHARED.time.value = this.t;
     SHARED.under.value = pl.headWater ? 1 : 0;
     const far = this.stream.range;
-    SHARED.fogFar.value = far * 1.05; SHARED.fogNear.value = 90;
-    this.camera.far = far * 1.3; this.camera.updateProjectionMatrix();
+    SHARED.fogFar.value = far * 1.05; SHARED.fogNear.value = Math.min(90, far * 0.25);
+    if (this.camera.far !== far * 1.3) { this.camera.far = far * 1.3; this.camera.updateProjectionMatrix(); }
     const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
     ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
     this.stream.update(this.camera, 4);
@@ -402,7 +411,7 @@ export class WorldMode {
       const r = this.rings[i]; r.userData.t += dt; const t = r.userData.t;
       if (r.userData.flash) { r.scale.setScalar(1 + t * 14); r.material.opacity = Math.max(0, 0.9 - t * 4); }
       else { r.scale.setScalar(1 + t * 30); r.material.opacity = Math.max(0, 0.7 - t * 1.4); }
-      if (t > 0.6) { this.scene.remove(r); r.geometry.dispose(); r.material.dispose(); this.rings.splice(i, 1); }
+      if (t > 0.6) { this.fxScene.remove(r); r.geometry.dispose(); r.material.dispose(); this.rings.splice(i, 1); }
     }
     // ukládání
     this.saveT += dt;
@@ -463,8 +472,8 @@ export class WorldMode {
     this.app.ui && this.app.ui.hotbar();
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
-  render(r) { this.post.render(r, this.scene, this.camera); }
-  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); }
-  stats() { return { ...this.stream.stats, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
+  render(r) { this.post.render(r, this.scene, this.camera, this.stream.drawList); }
+  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); this.terrain.dispose(); }
+  stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

@@ -38,8 +38,9 @@ export class Pool {
     this.syncPal();
     msg.id = this.id++; this.cb.set(msg.id, cb);
     if (this.fallback) { this.queue.push(msg); return; }
-    // nejméně vytížený worker
+    // nejméně vytížený worker; úloha s afinitou (svislý stoh chunků) jde do „svého“ workeru, ať sdílí mezipaměť sloupců
     let bi = 0; for (let i = 1; i < this.busy.length; i++) if (this.busy[i] < this.busy[bi]) bi = i;
+    if (msg.aff != null) { const a = msg.aff % this.busy.length; if (this.busy[a] <= this.busy[bi] + 3) bi = a; }
     this.busy[bi]++;
     this.workers[bi].postMessage(msg, transfer || []);
   }
@@ -51,7 +52,7 @@ export class Pool {
       const m = this.queue.shift(); const t1 = performance.now();
       let r;
       if (m.t === 'gen') { const g = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz, m.ops); r = { t: 'gen', id: m.id, key: m.key, data: g.data || null, uni: g.uni || 0 }; }
-      else { if (m.inner) fillInterior(m.P, m.D, m.uni); r = { t: 'mesh', id: m.id, key: m.key, ver: m.ver, r: meshChunk(m.P, this.MAT, this.RGB), P: m.P }; }
+      else { if (m.inner) fillInterior(m.P, m.D, m.uni); r = { t: 'mesh', id: m.id, key: m.key, ver: m.ver, r: meshChunk(m.P, this.MAT, this.RGB, !!m.inter), P: m.P }; }
       r.ms = performance.now() - t1;
       this.done(-1, r);
     }

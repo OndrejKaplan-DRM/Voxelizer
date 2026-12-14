@@ -1,7 +1,8 @@
 // Kolize AABB s voxelovou mřížkou (rozmítnutí po osách, kontrola jen vrstvy, do které se těleso posouvá) a paprsek DDA.
 // Jednotky: metry; kolize v buňkách PS (úroveň PHYS_L). Svět W musí mít sampleP(x,y,z) → hodnota, nebo -1 (nenačteno = pevné).
-import { VS, PHYS_L, lvlSize, M_WATER, isSolidType } from '../core/const.js';
-export const PS = lvlSize(PHYS_L);   // kolizní buňka (2 cm)
+import { VS, PHYS_L, setPhysL, lvlSize, M_WATER, isSolidType } from '../core/const.js';
+export let PS = lvlSize(PHYS_L);   // kolizní buňka (4 cm v předvolbě T460, 2 cm v „kinu“) – živá vazba, mění ji setPhysLevel
+export function setPhysLevel(L) { setPhysL(L); PS = lvlSize(L); }
 import { pal } from '../core/palette.js';
 
 const solidV = (v) => v < 0 || (v !== 0 && isSolidType(pal.mat[v]));

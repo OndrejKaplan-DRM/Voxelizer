@@ -12,16 +12,18 @@ import { initAudio, setVolume, sfx, bankStats } from './audio/audio.js';
 import { VERSION } from './core/const.js';
 import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
+import { PRESETS, effective } from './core/quality.js';
+import { setPhysLevel } from './play/physics.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const SETV = 2;
-const DEF = { sv: SETV, keys: {}, dof: true, q: 1.5, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
+const SETV = 3;   // 3 = 0.8.0: předvolby kvality (stará nastavení detailu a rozmazání se vrátí na předvolbu T460)
+const DEF = { sv: SETV, keys: {}, preset: 't460', dof: false, q: 1.0, minL: 2, range: 600, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
 class App {
   constructor() {
     this.settings = { ...DEF };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('vox-settings') || '{}')); } catch (e) { /* */ }
     // nová verze nastavení: dočasné stavy (dotyk, rozlišení snížené automatikou) se vrátí na výchozí, klávesy a hlasitost zůstanou
-    if (this.settings.sv !== SETV) { this.settings.touch = 'auto'; this.settings.scale = DEF.scale; this.settings.q = DEF.q; this.settings.sv = SETV; }
+    if (this.settings.sv !== SETV) { this.settings.touch = 'auto'; for (const k of ['scale', 'q', 'preset', 'dof', 'minL', 'range']) this.settings[k] = DEF[k]; this.settings.sv = SETV; }
     setKeys(this.settings.keys);
     const canvas = document.getElementById('c');
     // kontrola při startu: bez WebGL2 čitelná hláška místo černé obrazovky
@@ -55,11 +57,14 @@ class App {
     this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
   }
   saveSettings() { try { localStorage.setItem('vox-settings', JSON.stringify(this.settings)); } catch (e) { /* */ } }
+  // účinná kvalita: předvolba (T460 / vyvážená / kino) nebo vlastní hodnoty; rozlišení může automatika snížit i v předvolbě
+  quality() { const S = this.settings, E = effective(S); if (S.scaleAuto) E.scale = Math.min(E.scale, S.scaleAuto); return E; }
   applySettings() {
-    const S = this.settings;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * S.scale);
+    const S = this.settings, E = this.quality();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * E.scale);
     this.resize();
-    if (this.world) { this.world.setQuality(S.q); this.world.post.enabled = S.dof; }
+    setPhysLevel(E.phys);
+    if (this.world) { this.world.setQuality(E); }
     setVolume(S.vol);
   }
   resize() {
@@ -84,7 +89,7 @@ class App {
     if (this.world) this.world.dispose();
     if (fresh) { const { del } = await import('./core/store.js'); await del('worlds', `v4:${type}:${seed}`); }
     this.settings.lastWorld = { type, seed }; this.saveSettings();
-    this.world = new WorldMode(this, { type, seed, q: this.settings.q });
+    this.world = new WorldMode(this, { type, seed, quality: this.quality() });
     this.world.resize(innerWidth, innerHeight);
     this.setMode('world', true);
   }
@@ -130,12 +135,11 @@ class App {
     this.fpsA += ((1 / Math.max(dt, 1e-3)) - this.fpsA) * 0.05;
     if (this.settings.auto && this.mode === 'world' && this.world && this.world.spawned) {
       if (this.fpsA < 45) { this.lowT += dt; this.highT = 0; } else if (this.fpsA > 58) { this.highT += dt; this.lowT = 0; } else { this.lowT = 0; this.highT = 0; }
-      const S = this.settings;
-      if (this.lowT > 3) { this.lowT = 0; if (S.scale > 0.6) S.scale = +(S.scale - 0.1).toFixed(2); else if (S.q > 1.25) S.q = +(S.q - 0.25).toFixed(2); this.applySettings(); this.toast(`Automatická kvalita: rozlišení ${Math.round(S.scale * 100)} %, detail ${S.q}`); }
+      const S = this.settings, E = this.quality();
+      if (this.lowT > 3 && E.scale > 0.55) { this.lowT = 0; S.scaleAuto = +(E.scale - 0.1).toFixed(2); this.applySettings(); this.toast(`Automatická kvalita: rozlišení ${Math.round(S.scaleAuto * 100)} %`); }
       // dohrávání nestíhá (víc než 40 % uzlů čeká déle než 8 s): ubrat detail, ne rozlišení – generování je na procesoru
       const st = this.world.stream.stats; if (st.needed && st.pending / st.needed > 0.4) this.backT = (this.backT || 0) + dt; else this.backT = 0;
-      if (this.backT > 8 && S.q > 1.5) { this.backT = 0; S.q = Math.max(1.5, +(S.q - 0.5).toFixed(2)); this.applySettings(); this.toast(`Okolí se nestíhá dohrávat: detail snížen na ${S.q}`); }
-      if (this.highT > 12 && S.scale < 0.85) { this.highT = 0; S.scale = +(S.scale + 0.05).toFixed(2); this.applySettings(); }
+      if (this.highT > 12 && S.scaleAuto) { this.highT = 0; S.scaleAuto = +(S.scaleAuto + 0.05).toFixed(2); if (S.scaleAuto >= effective(S).scale) S.scaleAuto = 0; this.applySettings(); }
     }
     if (!this._hudT || now - this._hudT > 250) { this._hudT = now; this.ui.hud(this.world && this.mode === 'world' ? this.world.stats() : null, this.fpsA); }
   }

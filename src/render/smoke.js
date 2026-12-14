@@ -3,27 +3,35 @@
 // pro hřib (prstenec čepice, sloupec). Barvy jsou v sRGB 0..1 (shadery projektu řeší gamu samy, ColorManagement je vypnutý).
 import * as THREE from 'three';
 import { SHARED } from './voxmat.js';
+import { SOFT } from './post.js';
 
 const VS = /* glsl */`
 precision highp float;
 in vec2 corner; in vec4 iPos; in vec4 iCol;
 uniform mat4 modelViewMatrix, projectionMatrix, viewMatrix;
 uniform float fogNear, fogFar;
-out vec2 vUv; out vec4 vCol; out float vFog;
+out vec2 vUv; out vec4 vCol; out float vFog; out float vZ; out float vR;
 void main(){
   vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0);
   mv.xy += corner * iPos.w;
-  vUv = corner; vCol = iCol;
+  vUv = corner; vCol = iCol; vZ = -mv.z; vR = iPos.w;
   vFog = clamp((-mv.z - fogNear) / max(1.0, fogFar - fogNear), 0.0, 1.0);
   gl_Position = projectionMatrix * mv;
 }`;
 const FS = /* glsl */`
 precision highp float;
-in vec2 vUv; in vec4 vCol; in float vFog; out vec4 o;
+in vec2 vUv; in vec4 vCol; in float vFog; in float vZ; in float vR; out vec4 o;
 uniform vec3 fogCol; uniform float add;
+uniform highp sampler2D tDep; uniform float near, far, softOn;
 void main(){
   float r2 = dot(vUv, vUv); if (r2 > 1.0) discard;
   float a = pow(1.0 - r2, 1.6) * vCol.a;
+  // měkké obláčky: slábnou, kde se noří do terénu (hloubka scény v plném rozlišení; kreslí se do ½ cíle → souřadnice × 2)
+  if (softOn > 0.5) {
+    float d = texelFetch(tDep, ivec2(gl_FragCoord.xy * 2.0), 0).r * 2.0 - 1.0;
+    float zs = 2.0 * near * far / (far + near - d * (far - near));
+    a *= clamp((zs - vZ) / (0.25 + vR * 0.6), 0.0, 1.0);
+  }
   vec3 c = mix(vCol.rgb, fogCol, vFog * (1.0 - add));
   // oheň: světlé obláčky svítí (část aditivně: menší alfa než příspěvek barvy), tmavé saze ve stejné vrstvě kryjí
   float lum = dot(vCol.rgb, vec3(0.3, 0.5, 0.2));
@@ -50,7 +58,7 @@ class Layer {
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false,
       blending: additive ? THREE.CustomBlending : THREE.NormalBlending,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, fogCol: SHARED.fogCol, add: { value: additive ? 1 : 0 } },
+      uniforms: { fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, fogCol: SHARED.fogCol, add: { value: additive ? 1 : 0 }, tDep: SOFT.tDep, near: SOFT.near, far: SOFT.far, softOn: SOFT.softOn },
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 7 : 6;
     this.geo = g; scene.add(this.mesh);

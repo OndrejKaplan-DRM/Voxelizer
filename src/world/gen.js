@@ -197,15 +197,126 @@ function blastTree(T, ops, tx, ty, tz, seed, sea) {
   return true;
 }
 
+// --- 0.8.0: rychlejší generátor ---
+// Sloupec (L, cx, cz) = výšky, typ povrchu a podloží pro 32 × 32 sloupců chunku; sdílí ho celý svislý stoh chunků,
+// proto se drží v LRU mezipaměti workeru (a fond posílá stoh do stejného workeru). Sklon a vlhkost jsou hladké
+// funkce (měřítka 0,5 m a 450 m) – počítají se na hrubé mřížce a bilineárně interpolují; pro s ≥ 0,5 m se sklon bere
+// přímo z výšek sousedních sloupců (rozšířená mřížka 34 × 34), takže je přesně stejný jako v 0.7.0.
+const COLS = new Map(), COLMAX = 640;
+function lerp2(G, n, fx, fz) {
+  const ix = Math.min(n - 2, Math.max(0, Math.floor(fx))), iz = Math.min(n - 2, Math.max(0, Math.floor(fz))), tx = fx - ix, tz = fz - iz;
+  const a = G[ix + iz * n], b = G[ix + 1 + iz * n], c = G[ix + (iz + 1) * n], d = G[ix + 1 + (iz + 1) * n];
+  return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
+}
+function column(world, seed, L, cx, cz) {
+  const key = world + ':' + seed + ':' + L + ':' + cx + ':' + cz;
+  let C = COLS.get(key);
+  if (C) { COLS.delete(key); COLS.set(key, C); return C; }
+  const W = WORLDS[world] || WORLDS.krajina, s = lvlSize(L), size = CS * s, ox = cx * size, oz = cz * size, fine = s <= 0.08, sea = W.sea;
+  const H = new Float32Array(CS2), top = new Uint16Array(CS2), sub = new Uint16Array(CS2);
+  let hmax = -1e9, hmin = 1e9;
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const h = heightAt(world, seed, ox + (x + 0.5) * s, oz + (z + 0.5) * s, fine); H[x + z * CS] = h; if (h > hmax) hmax = h; if (h < hmin) hmin = h;
+  }
+  if (world === 'plocha') { top.fill(B.trava); sub.fill(B.hlina); }
+  else {
+    const e = Math.max(0.5, s);
+    // sklon: s ≥ 0,5 m z rozšířené mřížky výšek (přesně), jinak mřížka po 0,5 m + bilineárně
+    let slopeAt;
+    if (s >= 0.5) {
+      const E = new Float32Array((CS + 2) * (CS + 2));
+      for (let z = -1; z <= CS; z++) for (let x = -1; x <= CS; x++) E[(x + 1) + (z + 1) * (CS + 2)] = (x >= 0 && z >= 0 && x < CS && z < CS) ? H[x + z * CS] : heightAt(world, seed, ox + (x + 0.5) * s, oz + (z + 0.5) * s, false);
+      slopeAt = (x, z) => { const i = (x + 1) + (z + 1) * (CS + 2); return (Math.abs(E[i + 1] - E[i - 1]) + Math.abs(E[i + CS + 2] - E[i - CS - 2])) / (2 * e); };
+    } else {
+      const g = 0.5, n = Math.max(2, Math.ceil(size / g) + 1), G = new Float32Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const wx = ox + i * g, wz = oz + j * g;
+        G[i + j * n] = (Math.abs(heightAt(world, seed, wx + e, wz, false) - heightAt(world, seed, wx - e, wz, false)) + Math.abs(heightAt(world, seed, wx, wz + e, false) - heightAt(world, seed, wx, wz - e, false))) / (2 * e);
+      }
+      slopeAt = (x, z) => lerp2(G, n, ((x + 0.5) * s) / g, ((z + 0.5) * s) / g);
+    }
+    // vlhkost (měřítko 450 m): mřížka po max(s, 4 m)
+    const gm = Math.max(s, 4), nm = Math.max(2, Math.ceil(size / gm) + 1), M = new Float32Array(nm * nm);
+    for (let j = 0; j < nm; j++) for (let i = 0; i < nm; i++) M[i + j * nm] = moist(seed, ox + i * gm, oz + j * gm);
+    for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      const h = H[x + z * CS], slope = slopeAt(x, z), m = lerp2(M, nm, ((x + 0.5) * s) / gm, ((z + 0.5) * s) / gm);
+      let t, u;
+      if (h <= sea + 0.6) { t = B.pisek; u = B.pisek; }
+      else if (h > 76) { t = B.snih; u = B.kamen; }
+      else if (slope > 1.1 || h > 62) { t = B.kamen; u = B.kamen; }
+      else { t = m > 0.25 ? B.trava2 : B.trava; u = B.hlina; }
+      top[x + z * CS] = t; sub[x + z * CS] = u;
+    }
+  }
+  C = { H, top, sub, hmin, hmax };
+  COLS.set(key, C); if (COLS.size > COLMAX) COLS.delete(COLS.keys().next().value);
+  return C;
+}
+// stromy po buňkách 3,5 m: kandidát buňky (poloha, druh, primitiva) je deterministický → mezipaměť (sousední chunky
+// a všechny úrovně detailu sdílí tytéž buňky)
+const TREES = new Map(), TREEMAX = 24000;
+function treeCell(world, seed, gx, gz, sea) {
+  const key = seed * 1e8 + (gx + 50000) * 1e4 + (gz + 5000);   // stačí pro |g| < 5 000 (17 km)
+  let T = TREES.get(key);
+  if (T !== undefined) return T;
+  T = null;
+  const N = ctx(seed), CELL = 3.5;
+  const r = hash3(gx, 0, gz, seed);
+  const forest = N.b.fbm2(gx * CELL / 130, gz * CELL / 130, 2);
+  const dens = 0.10 + Math.max(0, forest) * 0.9;
+  if (r <= dens) {
+    const tx = (gx + hash3(gx, 1, gz, seed)) * CELL, tz = (gz + hash3(gx, 2, gz, seed)) * CELL;
+    const h = heightAt(world, seed, tx, tz, true);
+    if (!(h <= sea + 0.6 || h > 70)) {
+      const slope = (Math.abs(heightAt(world, seed, tx + 1, tz, false) - h) + Math.abs(heightAt(world, seed, tx, tz + 1, false) - h));
+      if (slope <= 1.3) {
+        const m = moist(seed, tx, tz), sp0 = hash3(gx, 4, gz, seed);
+        let sp;
+        if (h > 52) sp = sp0 < 0.7 ? 'smrk' : 'borovice';
+        else if (m < -0.25) sp = sp0 < 0.08 ? 'baobab' : (sp0 < 0.5 ? 'ker' : 'borovice');
+        else if (forest > 0.3) sp = sp0 < 0.45 ? 'buk' : (sp0 < 0.8 ? 'dub' : 'smrk');
+        else sp = sp0 < 0.25 ? 'dub' : sp0 < 0.45 ? 'jablon' : sp0 < 0.65 ? 'topol' : sp0 < 0.85 ? 'ker' : 'buk';
+        const tseed = ((gx * 73856093) ^ (gz * 19349663) ^ seed) >>> 0;
+        T = { tx, tz, h, sp, tseed, T: treePrims(tx, h - 0.05, tz, sp, tseed, 0.35) };
+      }
+    }
+  }
+  TREES.set(key, T); if (TREES.size > TREEMAX) TREES.delete(TREES.keys().next().value);
+  return T;
+}
+const cloneTree = (T) => ({ ...T, P: T.P.map((p) => ({ ...p })), box: T.box.slice() });
+// seznam stromů v obdélníku (m) – pro požár (palivo) a testy; stejná pravidla jako generátor
+export function treesIn(world, seed, x0, z0, x1, z1) {
+  const W = WORLDS[world] || WORLDS.krajina, CELL = 3.5, out = [];
+  if (world === 'plocha') return out;
+  for (let gz = Math.floor(z0 / CELL); gz <= Math.floor(z1 / CELL); gz++) for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) {
+    const t = treeCell(world, seed, gx, gz, W.sea); if (t && t.tx >= x0 && t.tx < x1 && t.tz >= z0 && t.tz < z1) out.push(t);
+  }
+  return out;
+}
+// jeskyně: hladké pole (měřítka 8,5–21 m) → šum v uzlech mřížky po 4 voxelech a trilineárně (64× méně šumu)
+const CAVEG = new Float32Array(9 * 9 * 9);
+function caveGrid(N, ox, oy, oz, s) {
+  const g = 4 * s;
+  for (let k = 0; k < 9; k++) for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) {
+    const wx = ox + i * g, wy = oy + j * g, wz = oz + k * g;
+    CAVEG[i + j * 9 + k * 81] = N.a.n3(wx / 21, wy / 13, wz / 21) + N.b.n3(wx / 8.5, wy / 8.5, wz / 8.5) * 0.3;
+  }
+}
+function caveAt(x, y, z) {   // souřadnice ve voxelech chunku (střed voxelu)
+  const fx = (x + 0.5) / 4, fy = (y + 0.5) / 4, fz = (z + 0.5) / 4;
+  const i = Math.min(7, fx | 0), j = Math.min(7, fy | 0), k = Math.min(7, fz | 0), tx = fx - i, ty = fy - j, tz = fz - k, b = i + j * 9 + k * 81, G = CAVEG;
+  const c00 = G[b] + (G[b + 1] - G[b]) * tx, c10 = G[b + 9] + (G[b + 10] - G[b + 9]) * tx;
+  const c01 = G[b + 81] + (G[b + 82] - G[b + 81]) * tx, c11 = G[b + 90] + (G[b + 91] - G[b + 90]) * tx;
+  const c0 = c00 + (c10 - c00) * ty, c1 = c01 + (c11 - c01) * ty;
+  return c0 + (c1 - c0) * tz;
+}
 function genBase(world, seed, L, cx, cy, cz, ops) {
   const W = WORLDS[world] || WORLDS.krajina;
   const s = lvlSize(L), size = CS * s;
   const ox = cx * size, oy = cy * size, oz = cz * size;
-  const N = ctx(seed), sea = W.sea, fine = s <= 0.08;
-  const H = new Float32Array(CS2); let hmax = -1e9, hmin = 1e9;
-  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-    const h = heightAt(world, seed, ox + (x + 0.5) * s, oz + (z + 0.5) * s, fine); H[x + z * CS] = h; if (h > hmax) hmax = h; if (h < hmin) hmin = h;
-  }
+  const N = ctx(seed), sea = W.sea;
+  const COL = column(world, seed, L, cx, cz), H = COL.H, hmax = COL.hmax, hmin = COL.hmin;
   const treeTop = hmax + 16;
   if (oy > treeTop && oy > sea) return { uni: 0 };
   // celý pod povrchem a bez jeskyní → jednolitý kámen
@@ -214,17 +325,10 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
   const data = new Uint16Array(CS3);
   let filled = 0;
   const grassT = Math.max(s, 0.1), dirtT = 0.9;
-  const e = Math.max(0.5, s);
+  if (caves && oy < hmax) caveGrid(N, ox, oy, oz, s);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const h = H[x + z * CS], wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s;
-    const slope = (Math.abs(heightAt(world, seed, wx + e, wz, false) - heightAt(world, seed, wx - e, wz, false)) + Math.abs(heightAt(world, seed, wx, wz + e, false) - heightAt(world, seed, wx, wz - e, false))) / (2 * e);
-    const m = moist(seed, wx, wz);
-    let top, sub;
-    if (world === 'plocha') { top = B.trava; sub = B.hlina; }
-    else if (h <= sea + 0.6) { top = B.pisek; sub = B.pisek; }
-    else if (h > 76) { top = B.snih; sub = B.kamen; }
-    else if (slope > 1.1 || h > 62) { top = B.kamen; sub = B.kamen; }
-    else { top = m > 0.25 ? B.trava2 : B.trava; sub = B.hlina; }
+    const top = COL.top[x + z * CS], sub = COL.sub[x + z * CS];
     const vtop = Math.round(h / s) - 1;                   // nejvyšší plný voxel (střed pod povrchem) → stejná výška ve všech úrovních
     const ys = Math.max(0, Math.floor((Math.max(h, sea) - oy) / s));
     const y1 = Math.min(CS - 1, ys);
@@ -238,7 +342,7 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
       else {
         v = B.kamen;
         if (caves && wy < h - 3) {
-          const c = N.a.n3(wx / 21, wy / 13, wz / 21) + N.b.n3(wx / 8.5, wy / 8.5, wz / 8.5) * 0.3;
+          const c = caveAt(x, y, z);
           if (c > 0.62) v = 0;
           else if (c < -0.8 && hash3(Math.floor(wx / 0.5), Math.floor(wy / 0.5), Math.floor(wz / 0.5), seed) < 0.08) v = B.krystal;
         }
@@ -271,26 +375,12 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
     const c0x = Math.floor((ox - M) / CELL), c1x = Math.floor((ox + size + M) / CELL);
     const c0z = Math.floor((oz - M) / CELL), c1z = Math.floor((oz + size + M) / CELL);
     for (let gz = c0z; gz <= c1z; gz++) for (let gx = c0x; gx <= c1x; gx++) {
-      const r = hash3(gx, 0, gz, seed);
-      const forest = N.b.fbm2(gx * CELL / 130, gz * CELL / 130, 2);
-      const dens = 0.10 + Math.max(0, forest) * 0.9;
-      if (r > dens) continue;
-      const tx = (gx + hash3(gx, 1, gz, seed)) * CELL, tz = (gz + hash3(gx, 2, gz, seed)) * CELL;
-      const h = heightAt(world, seed, tx, tz, true);
-      if (h <= sea + 0.6 || h > 70) continue;
+      const tc = treeCell(world, seed, gx, gz, sea); if (!tc) continue;
+      const { tx, tz, h, sp, tseed } = tc;
       if (h + 26 < oy || h - 1 > oy + size) continue;
-      const slope = (Math.abs(heightAt(world, seed, tx + 1, tz, false) - h) + Math.abs(heightAt(world, seed, tx, tz + 1, false) - h));
-      if (slope > 1.3) continue;
-      const m = moist(seed, tx, tz), sp0 = hash3(gx, 4, gz, seed);
-      let sp;
-      if (h > 52) sp = sp0 < 0.7 ? 'smrk' : 'borovice';
-      else if (m < -0.25) sp = sp0 < 0.08 ? 'baobab' : (sp0 < 0.5 ? 'ker' : 'borovice');
-      else if (forest > 0.3) sp = sp0 < 0.45 ? 'buk' : (sp0 < 0.8 ? 'dub' : 'smrk');
-      else sp = sp0 < 0.25 ? 'dub' : sp0 < 0.45 ? 'jablon' : sp0 < 0.65 ? 'topol' : sp0 < 0.85 ? 'ker' : 'buk';
       if (s >= 1.2 && sp === 'ker') continue;
-      const tseed = ((gx * 73856093) ^ (gz * 19349663) ^ seed) >>> 0;
-      const T = treePrims(tx, h - 0.05, tz, sp, tseed, 0.35);
-      if (ops && ops.length && !blastTree(T, ops, tx, h - 0.05, tz, tseed, sea)) continue;
+      let T = tc.T;
+      if (ops && ops.length) { T = cloneTree(T); if (!blastTree(T, ops, tx, h - 0.05, tz, tseed, sea)) continue; }
       if (s >= 2.5 && T.H < 10) continue;   // v dálce drobné stromy nekreslit
       rasterTree(T, s, vx0, vy0, vz0, vx0 + CS, vy0 + CS, vz0 + CS, put, tseed);
     }

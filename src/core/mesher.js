@@ -1,19 +1,32 @@
 // Greedy meshing s per-vertex ambient occlusion (Lysenko 0fps.net, 2012).
 // Vstup: vycpaný objem P (PN³, hodnoty = indexy palety), typy materiálů a barvy palety.
-// Výstup: dva sety (neprůhledný, průhledný) – Uint8 pozice (x,y,z, normála|AO<<3), Uint8 barva (r,g,b,typ), Uint32 indexy.
+// Dva výstupy:
+//  - meshChunk(P, mat, rgb)        → { o, t } s Uint8 pozicemi, barvami a Uint32 indexy (Dílna, starý stream)
+//  - meshChunk(P, mat, rgb, true)  → { I, cnt, quads } pro terénní renderer Světa (src/render/terrain.js):
+//    jedno prokládané pole 32 B na quad (4 vrcholy × [x, y, z, normála|AO<<3, r, g, b, typ]), quady seřazené
+//    po částech (pevné, listí, průhledné) a uvnitř po směrech normály (+X −X +Y −Y +Z −Z) → cnt[13] počty.
+//    Úhlopříčka podle AO se neřeší indexy, ale otočením pořadí vrcholů (o jeden) → stačí jeden statický
+//    indexový buffer 4q+{0,1,2,0,2,3} pro celý svět a z workeru jdou jen vrcholy.
 import { CS, PN, PN2, M_AIR, M_WATER, M_GLASS, M_SOLID, M_LEAVES, M_EMIT } from './const.js';
 
 class Buf {
   constructor(q) { this.cap = q; this.n = 0; this.pos = new Uint8Array(q * 16); this.col = new Uint8Array(q * 16); }
   grow() { const c = this.cap * 2; const p = new Uint8Array(c * 16); p.set(this.pos); const k = new Uint8Array(c * 16); k.set(this.col); this.pos = p; this.col = k; this.cap = c; }
 }
+// prokládaný buffer pro terénní renderer: 32 B na quad, počty po směrech
+class IBuf {
+  constructor(q) { this.cap = q; this.n = 0; this.a = new Uint8Array(q * 32); this.dc = new Int32Array(6); }
+  reset() { this.n = 0; this.dc.fill(0); }
+  grow() { const c = this.cap * 2, a = new Uint8Array(c * 32); a.set(this.a); this.a = a; this.cap = c; }
+}
 const bufO = new Buf(8192), bufT = new Buf(1024);
+const ibO = new IBuf(8192), ibL = new IBuf(4096), ibT = new IBuf(1024);
 const mask = new Int32Array(CS * CS);
 const ST = [1, PN, PN2];
 const OPQ = new Uint8Array(256); OPQ[M_SOLID] = 1; OPQ[M_LEAVES] = 1; OPQ[M_EMIT] = 1;
 
-export function meshChunk(P, mat, rgb) {
-  bufO.n = 0; bufT.n = 0;
+export function meshChunk(P, mat, rgb, inter = false) {
+  bufO.n = 0; bufT.n = 0; ibO.reset(); ibL.reset(); ibT.reset();
   let any = false;
   for (let d = 0; d < 3; d++) {
     const u = (d + 1) % 3, v = (d + 2) % 3, sd = ST[d], su = ST[u], sv = ST[v];
@@ -63,7 +76,8 @@ export function meshChunk(P, mat, rgb) {
               for (let k = 0; k < w; k++) if (mask[a + k + row] !== m) break outer;
             }
             for (let hh = 0; hh < h; hh++) mask.fill(0, a + (b + hh) * CS, a + w + (b + hh) * CS);
-            emit(m & (1 << 25) ? bufT : bufO, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat);
+            if (inter) emitI(m & (1 << 25) ? ibT : (mat[m & 0xffff] === M_LEAVES ? ibL : ibO), m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat);
+            else emit(m & (1 << 25) ? bufT : bufO, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat);
             a += w;
           }
         }
@@ -71,10 +85,12 @@ export function meshChunk(P, mat, rgb) {
     }
   }
   if (!any) return null;
+  if (inter) return packI();
   return { o: pack(bufO), t: pack(bufT) };
 }
 
 const C = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const CU = [0, 0, 0, 0], CV = [0, 0, 0, 0], AO = [0, 0, 0, 0];
 function emit(B, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat) {
   if (B.n + 1 > B.cap) B.grow();
   const c = m & 0xffff;
@@ -92,6 +108,38 @@ function emit(B, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat) {
     B.col[p] = r; B.col[p + 1] = g; B.col[p + 2] = bl; B.col[p + 3] = t;
   }
   B.n++;
+}
+// prokládaný quad; pořadí vrcholů otočené tak, aby úhlopříčka 0–2 statického indexu sledovala AO (proti anizotropii)
+const ORD_P = [0, 1, 2, 3], ORD_N = [0, 3, 2, 1];
+function emitI(B, m, d, u, v, sgn, nrm, plane, a, b, w, h, rgb, mat) {
+  if (B.n + 1 > B.cap) B.grow();
+  const c = m & 0xffff, tr = m & (1 << 25);
+  AO[0] = tr ? 3 : (m >> 16) & 3; AO[1] = tr ? 3 : (m >> 18) & 3; AO[2] = tr ? 3 : (m >> 20) & 3; AO[3] = tr ? 3 : (m >> 22) & 3;
+  CU[0] = a; CU[1] = a + w; CU[2] = a + w; CU[3] = a; CV[0] = b; CV[1] = b; CV[2] = b + h; CV[3] = b + h;
+  const order = sgn > 0 ? ORD_P : ORD_N;
+  // vrcholy v pořadí k = 0..3 (stejné jako starý pack); když AO chce úhlopříčku 1–3, posun o jeden
+  const ak0 = AO[order[0]], ak1 = AO[order[1]], ak2 = AO[order[2]], ak3 = AO[order[3]];
+  const rot = (ak0 + ak2 >= ak1 + ak3) ? 0 : 1;
+  const base = B.n * 32, A = B.a;
+  const r = rgb[c * 3], g = rgb[c * 3 + 1], bl = rgb[c * 3 + 2], t = mat[c];
+  for (let j = 0; j < 4; j++) {
+    const o = order[(j + rot) & 3], p = base + j * 8;
+    C[d] = plane; C[u] = CU[o]; C[v] = CV[o];
+    A[p] = C[0]; A[p + 1] = C[1]; A[p + 2] = C[2]; A[p + 3] = nrm | (AO[o] << 3);
+    A[p + 4] = r; A[p + 5] = g; A[p + 6] = bl; A[p + 7] = t;
+  }
+  B.n++; B.dc[nrm]++;
+}
+function packI() {
+  const n = ibO.n + ibL.n + ibT.n; if (!n) return null;
+  const I = new Uint8Array(n * 32);
+  I.set(ibO.a.subarray(0, ibO.n * 32), 0);
+  I.set(ibL.a.subarray(0, ibL.n * 32), ibO.n * 32);
+  I.set(ibT.a.subarray(0, ibT.n * 32), (ibO.n + ibL.n) * 32);
+  const cnt = new Int32Array(13);
+  for (let k = 0; k < 6; k++) { cnt[k] = ibO.dc[k]; cnt[6 + k] = ibL.dc[k]; }
+  cnt[12] = ibT.n;
+  return { I, cnt, quads: n };
 }
 
 // převod quadů na indexované trojúhelníky; úhlopříčku volí podle AO (proti anizotropii)
