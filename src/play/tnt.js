@@ -91,7 +91,7 @@ export class Blasts {
   }
   // nevybuchlou nálož (utržená šňůra) jde znovu zapálit
   relight(x, y, z) {
-    const c = this.charges.find((q) => q.st === 'dud' && Math.hypot(q.x - x, q.y - y, q.z - z) < 1.6 + Math.cbrt(q.kg) * 0.3);
+    const c = this.charges.find((q) => q.st === 'dud' && !q.locked && Math.hypot(q.x - x, q.y - y, q.z - z) < 1.6 + Math.cbrt(q.kg) * 0.3);
     if (!c) return null;
     c.st = 'fuse'; c.t = 0; this.layFuse(c); sfx('bomb.place', c, { vol: 0.6 });
     return c;
@@ -115,7 +115,7 @@ export class Blasts {
         c.t += dt;
         if (rnd() < dt * 30) S.fire.spawn(c.x + (rnd() - 0.5) * 0.4, c.y + 0.3, c.z + (rnd() - 0.5) * 0.4, 0, 1.5 + rnd(), 0, 0.25, 0.3, 0.7, FIRE0, FIRE1, 1, 1);
         if (rnd() < dt * 12) S.smoke.spawn(c.x, c.y + 0.6, c.z, 0, 1.2, 0, 0.3, 0.5, 6, C(0.07, 0.06, 0.05, 0.8), C(0.3, 0.29, 0.28, 0), 0.4, 0.6);
-        if (c.t >= c.burnT) { this.charges.splice(i, 1); if (c.ddt) this.detonate(c); else { wm.scene.remove(c.mesh); if (c.line) wm.scene.remove(c.line); } }
+        if (c.t >= c.burnT) { this.charges.splice(i, 1); if (c.ddt) this.detonate(c); else { c.burnt = true; wm.scene.remove(c.mesh); if (c.line) wm.scene.remove(c.line); } }
         continue;
       }
       c.t += dt;
@@ -200,6 +200,7 @@ export class Blasts {
     }
   }
   detonate(c) {
+    c.boomed = true;
     const wm = this.wm, { x, y, z } = c, kg = c.kg * BOOST;   // účinná hmota (Ondrova volba 2026-12-14: všude ×10)
     wm.scene.remove(c.mesh); if (c.line) { wm.scene.remove(c.line); c.line.geometry.dispose(); }
     c.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
@@ -392,7 +393,7 @@ export class Blasts {
       const kgv = o.kg === 'water' ? 700 : o.kg, m = kgv * 1.15 + 5, size = kgv <= 50 ? 0.5 : kgv <= 700 ? 1 : 2;
       const h = humanEffect(d, e.W, { CdA: size * size * 1.0, m });
       const dir = new THREE.Vector3(o.x - e.x, 0, o.z - e.z).normalize();
-      o.v = new THREE.Vector3(dir.x * h.v, h.v * 0.35 + 1, dir.z * h.v); o.spin = (Math.random() - 0.5) * 12;
+      o.v = new THREE.Vector3(dir.x * h.v, h.v * 0.35 + 1, dir.z * h.v); o.spin = (Math.random() - 0.5) * 12; o.thrown = true;
       const torn = Math.random() < Math.min(0.95, 0.3 + (P - 20) / 60);
       if (o.st === 'fuse' && torn && !o.remote) { this.wm.app.toast('Nálož ' + o.kg + ' kg odhozena, zápalná šňůra utržená.'); }
       o.next = o.st === 'fuse' && (!torn || o.remote) ? 'fuse' : 'dud';      // dálková nálož přijímač má, jen odletí

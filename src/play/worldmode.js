@@ -23,6 +23,7 @@ import { Animals } from './animals.js';
 import { Ecology } from '../game/ecology.js';
 import { Nature } from '../audio/nature.js';
 import { Tour } from './tour.js';
+import { ChainGame } from '../game/chain.js';
 import { Debris } from '../render/debris.js';
 import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
@@ -335,6 +336,8 @@ export class WorldMode {
       return;
     }
     if (this.app.wantTour && !this.game) { this.app.wantTour = false; this.tour.enter(); }
+    if (this.app.wantChain && !this.game) { this.app.wantChain = false; this.startChain(); }
+    if (this.chain) { this.chain.update(dt); if (!this.tour.on && !document.querySelector('.panel.show')) { if (actHit('detonate')) this.chain.start(); if (actHit('chainNext') && this.chain.st === 'end') this.chain.next(1); if (actHit('chainRetry')) this.chain.next(0); } }
     if (actHit('tour') && !this.game && !document.querySelector('.panel.show')) this.tour.toggle();
     const touring = this.tour.on, locked = IN.locked && !touring;
     // pohled myší
@@ -474,7 +477,8 @@ export class WorldMode {
       if (it.k === 'block') this.place(h, it.v);
       else if (it.k === 'tool' && it.id === 'tnt' && IN.clicked[2]) {
         const kg = it.kg || 50, live = this.blasts.charges.filter((q) => q.st === 'fuse' || q.st === 'burn').length;
-        if (this.blasts.relight((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS)) this.app.toast('Nálož znovu zapálena.');
+        if (this.chain && this.chain.placed((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg)) { /* hlavolam: relé */ }
+        else if (this.blasts.relight((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS)) this.app.toast('Nálož znovu zapálena.');
         else if (live >= 6) this.app.toast('Najednou můžou hořet nejvýš 6 náloží (zhaslé se nepočítají).');
         else if (this.stock[kg] <= 0) this.app.toast(`Došly nálože ${kg} kg. Další za ${Math.ceil(TNT[kg].regen - this.stockT[kg])} s, nebo je doplň v inventáři (Tab).`);
         else { this.stock[kg]--; this.app.ui.hotbar(); this.blasts.place((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg, TNT[kg].fuse, this.player.yaw); this.app.toast(`TNT ${kg} kg položeno, šňůra hoří ${TNT[kg].fuse} s. Uteč!`); }
@@ -574,7 +578,13 @@ export class WorldMode {
     this.stream.remeshAll(); this.stream.dirtyVis = true;
     FIRE.tex = null; FIRE.ftex = null;    // FireGfx.upload je vytvoří znovu z aktuálního stavu požáru
   }
-  dispose() { if (this.app.ui && this.app.ui.death) this.app.ui.death(null); this.tour.dispose(); this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
+  // Řetězová reakce: hlavolam na louce před hráčem (jen v sandboxu); znovu = konec
+  startChain(level) {
+    if (this.game) return false;
+    if (this.chain) { this.chain.dispose(); this.chain = null; this.app.toast('Řetězová reakce ukončena.'); return false; }
+    this.chain = new ChainGame(this, level || 1); const i = this.slots.findIndex((s) => s && s.k === 'tool' && s.id === 'tnt'); if (i >= 0) this.sel = i; this.app.ui.hotbar(); return true;
+  }
+  dispose() { if (this.app.ui && this.app.ui.death) this.app.ui.death(null); if (this.chain) this.chain.dispose(); this.tour.dispose(); this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
   stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

@@ -52,6 +52,11 @@ export class UI {
       if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', false); W.tour.toggle(); this.menuState(); return; }
       const L = A.settings.lastWorld; this.hide('#menu'); A.wantTour = true; A.startWorld(L && L.type !== 'plocha' ? L.type : 'krajina', L ? L.seed : 1234);
     };
+    $('#mChain').onclick = () => {
+      const W = A.world;
+      if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', true); else A.lock(); W.startChain(); this.menuState(); return; }
+      const L = A.settings.lastWorld; this.hide('#menu'); A.wantChain = true; A.startWorld(L && L.type !== 'plocha' ? L.type : 'krajina', L ? L.seed : 1234);
+    };
     $('#tourAuto').onclick = () => { const T = A.world && A.world.tour; if (T) T.auto = !T.auto; };
     $('#tourTilt').onclick = () => { const T = A.world && A.world.tour; if (T) T.tilt = T.tilt > 0.9 ? 0 : T.tilt > 0.2 ? 1 : 0.35; };
     $('#tourHere').onclick = () => { const T = A.world && A.world.tour; if (T) T.here(); };
@@ -80,6 +85,7 @@ export class UI {
     else if (A.started) b.textContent = '▶ Zpět do Dílny';
     else if (L) b.textContent = `▶ Pokračovat: ${L.type === 'plocha' ? 'Plocha' : 'Krajina'}, semínko ${L.seed}`;
     else b.textContent = '▶ Začít v Dílně';
+    $('#mChain').textContent = A.world && A.world.chain ? '🔗 Ukončit Řetězovou reakci' : '🔗 Řetězová reakce (hlavolam s výbuchy)';
     $('#mTour').textContent = A.world && A.world.tour && A.world.tour.on ? '🚶 Konec prohlídky – zpět ke hráči' : '🛩 Prohlídka krajiny (přelet jako mapa)';
   }
   toggleEdPanel() { if (innerWidth <= 820) document.body.classList.toggle('edOpen'); else document.body.classList.toggle('edHide'); }
