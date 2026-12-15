@@ -179,6 +179,7 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
     <button id="mSet" class="big">⚙ Nastavení</button>
     <button id="mHelp" class="big">⌨ Ovládání a nápověda</button>
     <button id="mBench" class="big">⏱ Benchmark (kapacita FPS)</button>
+    <button id="mEko" class="big">🦌 Ekosystém (populace v čase)</button>
     <button id="mFs" class="big" data-fs>⛶ Celá obrazovka</button>
     <button id="mQuit" class="big">⏻ Uložit a ukončit</button>
   </div>
@@ -204,6 +205,7 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-close>Zpět</button><button id="fbGo" class="prim big">▶ Začít zásah</button></div></div>
 <div id="fireEnd" class="panel center"><h2 id="feTitle"></h2><div id="feWhy" class="info"></div><table id="feTable"></table>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="feMenu">Mise</button><button id="feAgain">↻ Znovu</button><button id="feNext" class="prim">Další mise ▶</button></div></div>
+<div id="eko" class="panel center"><button class="x" data-close>✕</button><h2>🦌 Ekosystém kraje</h2><div class="info">Roční průměry, každý druh v poměru ke svému průměru (logaritmicky). Zvířata kolem tebe se řídí hustotou v kraji. Přetočení = víc než 1000× zrychleně, bez grafiky.</div><canvas id="ekoCanvas" width="640" height="260" style="width:100%;max-width:640px;border-radius:8px"></canvas><div id="ekoLeg" style="font-size:12px;margin:6px 0"></div><div id="ekoInfo" class="info"></div><div class="row"><button id="ekoFast">⏩ Přetočit 50 let</button> <button id="ekoHunt">🎯 Myslivost</button> <button id="ekoReset">↺ Nový kraj</button></div></div>
 <div id="bench" class="panel center"><button class="x" data-close>✕</button><h2>⏱ Benchmark</h2><div class="info" id="benchInfo"></div><div id="benchOut"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="benchRun" class="prim">Spustit (≈ 20 s)</button></div></div>
 <div id="inv" class="panel center"><button class="x" data-close>✕</button><h2>Inventář</h2><div id="invGrid"></div></div>

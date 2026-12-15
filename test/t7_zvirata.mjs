@@ -1,4 +1,4 @@
-// Zvířata (7 druhů): populace kolem hráče, na zemi, útěk před hráčem, připlížení v podřepu, spánek v noci, lov vlka, výbuch, úder, hejno ve vzduchu.
+// Zvířata (8 druhů): populace kolem hráče, na zemi, útěk před hráčem, připlížení v podřepu, spánek v noci, lov vlka, výbuch, úder, hejno ve vzduchu.
 import { serve, open, snap } from './h.mjs';
 import fs from 'fs';
 fs.mkdirSync('test/out', { recursive: true });
@@ -15,11 +15,18 @@ R.ground = await page.evaluate(() => { const A = window.__vox.app.world.animals;
 R.duckPop = R.pop.c.kachna || 0;
 if (R.ground.bad > R.ground.n * 0.15) bad.push('zvířata mimo zem ' + JSON.stringify(R.ground));
 R.air = await page.evaluate(() => { const A = window.__vox.app.world.animals; return A.list.filter((a) => a.s.bird && a.air && a.y > a.gy + 4).length; });
+// scénáře na čistém stavu: zvířata do řady před hráče – na rovné suché louce (od 0.9.0 teče u startu řeka)
+await page.evaluate(() => {
+  const v = window.__vox, w = v.app.world, p = w.player, A = w.animals;
+  const ok = (x, z) => { for (let dx = -16; dx <= 64; dx += 4) for (const dz of [-6, 0, 6]) { const h0 = A.groundAt(x + dx, z + dz); if (h0 == null || A.onWater(x + dx, z + dz)) return false; } return true; };
+  for (let r = 0; r < 300; r += 6) for (let a = 0; a < 6.28; a += 0.5) { const x = p.p.x + Math.cos(a) * r, z = p.p.z + Math.sin(a) * r; if (ok(x, z)) { p.p.x = x; p.p.z = z; p.p.y = A.groundAt(x, z) + 0.05; p.v.set(0, 0, 0); return; } }
+});
+for (let i = 0; i < 200; i++) { const ok = await page.evaluate(() => { const v = window.__vox; v.step(1 / 30, 2); return v.app.world.stats().pending === 0; }); if (ok) break; await page.waitForTimeout(60); }
 // scénáře na čistém stavu: zvířata do řady před hráče
 const setup = (a) => page.evaluate((a) => {
   const w = window.__vox.app.world, A = w.animals, p = w.player; A.list.length = 0; A.spawnT = 1e9; w.sky.t = a.t ?? 0.4; p.crouch = !!a.crouch;
   const out = [];
-  for (const [k, dx, dz, o] of a.list) { const x = p.p.x + dx, z = p.p.z + dz, y = A.groundAt(x, z); const q = A.add(k, x, y, z, 900 + out.length, 1); Object.assign(q, o || {}); out.push(q.id); }
+  for (const [k, dx, dz, o] of a.list) { let x = p.p.x + dx, z = p.p.z + dz, y = A.groundAt(x, z); for (let j = 1; y == null && j < 12; j++) { x += 0.6; y = A.groundAt(x, z); } const q = A.add(k, x, y ?? p.p.y, z, 900 + out.length, 1); Object.assign(q, o || {}); out.push(q.id); }   // balvan / kmen v cestě → kousek vedle
   return out;
 }, a);
 const get = () => page.evaluate(() => { const w = window.__vox.app.world, p = w.player.p; return w.animals.list.map((a) => ({ id: a.id, sp: a.sp, st: a.st, dead: a.dead, d: +Math.hypot(a.x - p.x, a.z - p.z).toFixed(1), y: +a.y.toFixed(2) })); });
@@ -68,15 +75,15 @@ if (!(R.birth.young === 1 && R.birth.mom)) bad.push('nerodí se ' + JSON.stringi
 R.water = await page.evaluate(() => { const w = window.__vox.app.world, A = w.animals, p = w.player.p; for (let r = 10; r < 160; r += 6) for (let i = 0; i < 24; i++) { const an = i / 24 * Math.PI * 2, x = p.x + Math.sin(an) * r, z = p.z + Math.cos(an) * r; if (A.onWater(x, z) && A.onWater(x + 3, z) && A.onWater(x - 3, z) && A.onWater(x, z + 3) && A.onWater(x, z - 3)) return [x - p.x, z - p.z]; } return null; });
 if (R.water) {
   const home = await page.evaluate(() => window.__vox.app.world.player.p.toArray());
-  await page.evaluate((wp) => { const w = window.__vox.app.world, A = w.animals; A.list.length = 0; A.spawnT = 1e9; w.sky.t = 0.4; const p = w.player.p; for (let i = 0; i < 3; i++) A.add('kachna', p.x + wp[0] + i * 0.5, A.sea - 0.03, p.z + wp[1], 950, 1); }, R.water);
+  await page.evaluate((wp) => { const w = window.__vox.app.world, A = w.animals; A.list.length = 0; A.spawnT = 1e9; w.sky.t = 0.4; const p = w.player.p; for (let i = 0; i < 3; i++) A.add('kachna', p.x + wp[0] + i * 0.5, A.lvl(p.x + wp[0] + i * 0.5, p.z + wp[1]) - 0.03, p.z + wp[1], 950, 1); }, R.water);
   await step(4);
-  R.swim = await page.evaluate(() => { const A = window.__vox.app.world.animals; return A.list.map((a) => ({ st: a.st, dy: +(a.y - A.sea).toFixed(2), air: a.air })); });
+  R.swim = await page.evaluate(() => { const A = window.__vox.app.world.animals; return A.list.map((a) => ({ st: a.st, dy: +(a.y - A.lvl(a.x, a.z)).toFixed(2), air: a.air })); });
   if (R.swim.some((d) => d.air || Math.abs(d.dy) > 0.1)) bad.push('kachny neplavou ' + JSON.stringify(R.swim));
   await page.evaluate(() => { const w = window.__vox.app.world, a = w.animals.list[0]; w.player.p.set(a.x + 3, a.y + 0.2, a.z); w.player.fly = true; w.player.v.set(0, 0, 0); });
   await step(1); R.duckFlee = await page.evaluate(() => window.__vox.app.world.animals.list.map((a) => a.air));
   if (!R.duckFlee.some(Boolean)) bad.push('kachny neodletěly');
   await page.evaluate(() => { const w = window.__vox.app.world, a = w.animals.list[0]; w.player.p.x += 60; });
-  await step(25); R.duckBack = await page.evaluate(() => { const A = window.__vox.app.world.animals; return A.list.map((a) => ({ air: a.air, wet: A.onWater(a.x, a.z), dy: +(a.y - A.sea).toFixed(2) })); });
+  await step(25); R.duckBack = await page.evaluate(() => { const A = window.__vox.app.world.animals; return A.list.map((a) => ({ air: a.air, wet: A.onWater(a.x, a.z), dy: +(a.y - A.lvl(a.x, a.z)).toFixed(2) })); });
   if (!R.duckBack.some((d) => !d.air && d.wet)) bad.push('kachny se nevrátily na vodu ' + JSON.stringify(R.duckBack));
   await page.evaluate((h) => { const w = window.__vox.app.world; w.player.p.fromArray(h); w.player.fly = false; w.player.v.set(0, 0, 0); }, home);
   await step(1);

@@ -20,6 +20,7 @@ import { anyPanel } from '../ui/menu.js';
 import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
+import { Ecology } from '../game/ecology.js';
 import { Debris } from '../render/debris.js';
 import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
@@ -63,6 +64,7 @@ export class WorldMode {
     this.post.smokeN = () => this.smoke.n + this.rings.length + (this.fxCount ? this.fxCount() : 0);
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, terrain: this.terrain, worldType: type, seed, q: Q.q, range: Q.range, minL: Q.minL });
     this.player = new Player(this.lod);
+    this.eco = new Ecology(seed, 100);     // ekosystém kraje 10 × 10 km: hustoty a složení zvířat kolem hráče
     this.animals = new Animals(this);
     this.debris = new Debris(this.scene, (x, z, y) => this.animals.groundAt(x, z, y));
     this.windA = hash01(seed, 3, 7) * Math.PI * 2; this.windS = 1 + hash01(seed, 5, 1) * 4;
@@ -384,6 +386,7 @@ export class WorldMode {
     // prostředí
     this.sky.update(dt, this.camera);
     this.autofocus(dt);
+    if (this.sky.day !== this.ecoDay) { if (this.ecoDay != null) this.eco.step(); this.ecoDay = this.sky.day; }
     if (!this.game) this.water.update(dt);
     SHARED.time.value = this.t;
     SHARED.under.value = pl.headWater ? 1 : 0;
@@ -505,7 +508,7 @@ export class WorldMode {
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
     const p = this.player;
-    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, ops: this.lod.ops, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], stock: this.stock, slots: this.slots, cubes: this.build.save(), at: Date.now() });
+    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, ops: this.lod.ops, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], stock: this.stock, slots: this.slots, cubes: this.build.save(), eco: this.eco.save(), day: this.sky.day, at: Date.now() });
   }
   async load() {
     const s = await store.get('worlds', this.id);
@@ -520,6 +523,7 @@ export class WorldMode {
     }
     this.lod.patchLoad(s.patch, remap);
     this.build.load(s.cubes, remap);
+    if (s.eco) this.eco.load(s.eco); if (s.day != null) this.sky.day = s.day;
     if (s.ops) { this.lod.ops = s.ops; for (const o of s.ops) this.lod.markRegen(o); this.stream.dirtySel = true; }
     if (s.player) { const [x, y, z, yaw, pitch, fly] = s.player; this.player.p.set(x, y, z); this.player.yaw = yaw; this.player.pitch = pitch; this.player.fly = !!fly; this.loadedPlayer = true; }
     if (s.t != null) this.sky.t = s.t;

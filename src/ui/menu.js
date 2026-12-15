@@ -5,7 +5,7 @@ import { IN } from './input.js';
 import { TOUCH } from './touch.js';
 
 const $ = (s) => document.querySelector(s);
-const PANELS = ['#menu', '#worldStart', '#inv', '#settings', '#help', '#quit', '#fireMenu', '#fireBrief', '#fireEnd', '#bench'];
+const PANELS = ['#menu', '#worldStart', '#inv', '#settings', '#help', '#quit', '#fireMenu', '#fireBrief', '#fireEnd', '#bench', '#eko'];
 
 export const NAV = { own: false };   // true = zámek myši uvolňuje aplikace sama (okno, Alt) → neotvírat menu
 
@@ -67,7 +67,7 @@ export function back(app) {
   if (open.length) {
     const top = open[open.length - 1];
     $(top).classList.remove('show');
-    if (top === '#worldStart' || top === '#settings' || top === '#help' || top === '#fireMenu' || top === '#bench') { if (!app.started) return openPanel(app, '#menu'); }
+    if (top === '#worldStart' || top === '#settings' || top === '#help' || top === '#fireMenu' || top === '#bench' || top === '#eko') { if (!app.started) return openPanel(app, '#menu'); }
     if (top === '#fireBrief' && app.world && app.world.game && app.world.game.st === 'brief' && !app.world.game.ready) return openPanel(app, '#menu');
     if (top === '#menu' && !app.started) { app.started = true; }   // úvod zavřený Esc: zůstaň v Dílně
     if (app.mode === 'world' && !anyPanel()) app.lock();

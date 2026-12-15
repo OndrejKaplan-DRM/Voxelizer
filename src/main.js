@@ -16,6 +16,7 @@ import { PRESETS, effective } from './core/quality.js';
 import { setPhysLevel } from './play/physics.js';
 import { MISSIONS, freeMission } from './game/missions.js';
 import { installBench } from './ui/bench.js';
+import { installEko } from './ui/ekopanel.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
 const SETV = 4;   // 3 = 0.8.0: předvolby kvality; 4 = 0.9.0: nejmenší voxel 2× (T460 8 cm) – detail a předvolba zpět na výchozí
@@ -59,7 +60,7 @@ class App {
     // dotyk v režimu „samo“ se vypne, jakmile se pohne skutečná myš (notebook s dotykovým displejem)
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && TOUCH.on && TOUCH.force === 'auto' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2)) setTouch(false); });
     this.ui.menuState(); openPanel(this, '#menu');
-    installBench(this);
+    installBench(this); installEko(this);
     // předehřátí: krajina první mise se generuje už pod menu (workery), takže „Ohnivá linie → Louka“ je hned hratelná
     if (/noprewarm/.test(location.search)) this.noPrewarm = true;
     if (/noprecompile/.test(location.search)) this.noPrecompile = true;   // jen pro srovnávací zkoušku
