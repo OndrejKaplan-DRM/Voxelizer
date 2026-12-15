@@ -6,8 +6,7 @@
 // Ostrost na bod (tilt-shift: krajina jako model), detail terénu se streamuje podle kamery.
 import * as THREE from 'three';
 import { heightAt, waterAt, dryNear } from '../world/gen.js';
-import { act } from '../ui/keymap.js';
-import { IN } from '../ui/input.js';
+import { act, actHit } from '../ui/keymap.js';
 import { NAV } from '../ui/menu.js';
 
 const $ = (s) => document.querySelector(s);
@@ -46,17 +45,16 @@ export class Tour {
       wheel: (e) => { if (!this.on) return; e.preventDefault(); this.D = Math.max(6, Math.min(this.maxD(), this.D * Math.exp(e.deltaY * 0.0012))); },
       dbl: (e) => { if (this.on) this.flyTo(e.clientX, e.clientY); },
       ctx: (e) => { if (this.on) e.preventDefault(); },
-      key: (e) => { if (!this.on || e.repeat) return; if (e.code === 'Space') { this.auto = !this.auto; e.preventDefault(); } else if (e.code === 'Enter') { this.here(); e.preventDefault(); } else if (e.code === 'KeyT') this.tilt = this.tilt > 0.9 ? 0 : this.tilt > 0.2 ? 1 : 0.35; },
     };
     cv.addEventListener('pointerdown', this.h.down); cv.addEventListener('pointermove', this.h.move); cv.addEventListener('pointerup', this.h.up); cv.addEventListener('pointercancel', this.h.up);
-    cv.addEventListener('wheel', this.h.wheel, { passive: false }); cv.addEventListener('dblclick', this.h.dbl); cv.addEventListener('contextmenu', this.h.ctx); addEventListener('keydown', this.h.key);
+    cv.addEventListener('wheel', this.h.wheel, { passive: false }); cv.addEventListener('dblclick', this.h.dbl); cv.addEventListener('contextmenu', this.h.ctx);
     w.app.toast('Prohlídka krajiny: táhni = posun, kolečko = přiblížit, pravé tlačítko = otočit, dvojklik = přeletět, mezerník = vyhlídkový let, Enter = hráč sem, P = zpět.');
     return true;
   }
   exit() {
     if (!this.on) return; const w = this.wm, cv = this.cv; this.on = false; this.auto = false; this.ptr.clear();
     cv.removeEventListener('pointerdown', this.h.down); cv.removeEventListener('pointermove', this.h.move); cv.removeEventListener('pointerup', this.h.up); cv.removeEventListener('pointercancel', this.h.up);
-    cv.removeEventListener('wheel', this.h.wheel); cv.removeEventListener('dblclick', this.h.dbl); cv.removeEventListener('contextmenu', this.h.ctx); removeEventListener('keydown', this.h.key);
+    cv.removeEventListener('wheel', this.h.wheel); cv.removeEventListener('dblclick', this.h.dbl); cv.removeEventListener('contextmenu', this.h.ctx);
     document.body.classList.remove('tour'); this.pin.visible = false; w.post.tilt = 0;
     w.camera.fov = this.fov0 || w.camera.fov; w.camera.updateProjectionMatrix();
   }
@@ -90,9 +88,13 @@ export class Tour {
     // klávesy (přemapovatelné akce Světa)
     const sp = this.cD * (act('run') ? 2.4 : 0.8) * dt, f = (act('fwd') ? 1 : 0) - (act('back') ? 1 : 0), s = (act('right') ? 1 : 0) - (act('left') ? 1 : 0);
     if (f || s) { this.auto = false; const cy = Math.cos(this.cYaw), sy = Math.sin(this.cYaw); this.T.x += (-sy * f + cy * s) * sp; this.T.z += (-cy * f - sy * s) * sp; }
-    const K = IN.down; if (K.has('KeyQ')) this.yaw += 1.2 * dt; if (K.has('KeyE')) this.yaw -= 1.2 * dt;
-    if (K.has('KeyR') || K.has('PageUp')) this.D = Math.min(this.maxD(), this.D * Math.exp(dt * 1.3));
-    if (K.has('KeyF') || K.has('PageDown')) this.D = Math.max(6, this.D * Math.exp(-dt * 1.3));
+    // klávesy prohlídky z registru (keymap.js, skupina „prohl“ – přemapovatelné v Nastavení)
+    if (actHit('pAuto')) this.auto = !this.auto;
+    if (actHit('pHere')) { this.here(); return; }
+    if (actHit('pTilt')) this.tilt = this.tilt > 0.9 ? 0 : this.tilt > 0.2 ? 1 : 0.35;
+    if (act('pLeft')) this.yaw += 1.2 * dt; if (act('pRight')) this.yaw -= 1.2 * dt;
+    if (act('pUp')) this.D = Math.min(this.maxD(), this.D * Math.exp(dt * 1.3));
+    if (act('pDown')) this.D = Math.max(6, this.D * Math.exp(-dt * 1.3));
     // vyhlídkový let: plynule zatáčí (součet sinů), kamera za letem, nízko nad krajinou
     if (this.auto) {
       this.head += (Math.sin(w.t * 0.11) * 0.35 + Math.sin(w.t * 0.043 + 1.7) * 0.25) * dt;

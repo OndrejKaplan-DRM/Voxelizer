@@ -1,3 +1,37 @@
+# Stav – 2026-12-15 (verze 0.9.0, větev v0.9-priroda)
+
+Zadání Ondry (15. 12., po zkoušce 0.8.0 na T460: 55 FPS, 5,2 ms CPU): jemná tráva pryč a 2× větší nejmenší voxel; žádné „hraní mrtvého“; skok 2× výš; stavění jako kostky cukru (zapuštění do terénu); TNT na 1; rychlejší sprint; masivnější ohnivá koule; zvuky přírody; 20+ přírodních objektů (skály, řeky, údolí, vrstevnice, keře, květiny); rozostření jako kamera; obloha (mraky, paprsky, slunce, měsíc, hvězdy); vyzkoušet zoom a pohyb; další hry s výbuchy a ohněm; zvířata se vším (věk, pohlaví, chování, populace, dravec–kořist) a ověřit zrychlenou simulací; tekoucí voda; prohlídka krajiny jako v Planetce 8; varování „Workery nejdou“ v náhledu.
+
+Hotovo (podrobně v CHANGELOG.md a docs/ROZVAHA_0.9.md):
+- Kvalita: T460 voxel 8 cm (PHYS_L 3), Vyvážená 4 cm, Kino 2 cm; GRASS_BLADES = false; DoF zapnuté i na T460 (½ rozlišení), paprsky jen Vyvážená/Kino.
+- Hráč: skok 11,3 m/s (2,46 m), sprint 11 m/s, pád bolí od 15,5 m/s; smrt → oživení na nejbezpečnějším místě (mise: −300 bodů, 4 s ochrana); overlay se maže při nové misi i v sandboxu.
+- Vlákna: blob → data: URL → hlavní vlákno, rozhoduje ping/pong do 4 s; v náhledu claude.ai jen klidná hláška.
+- Stavění (src/play/build.js): režimy stack / ground / row / hang, barvy rámečku; kostky se ukládají (cubes).
+- Voda (src/play/water.js): automat na mřížce kostek, padá s plnou silou, hledá spád do 4 buněk, každá buňka vyteče jednou.
+- Příroda (src/world/nature.js, gen.js): řeky (nulová hladina šumu → koryto, kaňon v horách), hladina řeky ve sloupcové mezipaměti, břehy a dno, vrstvy hornin na srázech, skalní města, 23 druhů objektů, bříza; start mimo řeku (dryNear).
+- Obloha (src/render/sky.js) a kamera (src/render/post.js): viz CHANGELOG; tilt pro prohlídku.
+- Exploze (src/play/tnt.js, src/render/smoke.js): plamenné obláčky s šumovou texturou, vírem a fází.
+- Zvířata (src/play/animals.js) a kraj (src/game/ecology.js): viz ROZVAHA_0.9 §4; panel src/ui/ekopanel.js.
+- Zvuky (src/audio/voices.js – čisté funkce, src/audio/nature.js – režie, hlasy z animals.js).
+- Prohlídka krajiny (src/play/tour.js), Řetězová reakce (src/game/chain.js).
+- Streamování (src/world/lodstream.js, src/core/world.js): dirtyVis po výběru, hold jemných uzlů, podzemní hornina bez sukní.
+
+Měření (sandbox, swiftshader, 2 jádra):
+- Ekologie: 300 let za ~120 ms; 50 let v panelu ~25 ms. S myslivostí (100 km²): srnci 865 (cv 0,19), jeleni 195, zajíci 161, divočáci 304, kachny 109, lišky 107 (cv 0,06), vlci 2 (přicházejí a mizí), tráva 0,6; nikdo nevymře. Bez myslivosti: srnci 1 260 (cv 0,56), divočáci 618, jeleni 12, zajíci 35, tráva kolísá (cv 0,3).
+- Prohlídka z výšky 200 m: 3 volání kreslení, 158 rozsahů, 48 k trojúhelníků; vyhlídkový let 20 s bez kamery pod terénem, po zastavení dostreamováno do 75 kroků.
+- Řetězová reakce úroveň 1: bez relé 1 ze 7 (6 odhodila vlna), s 1 relé uprostřed mezery 7 ze 7.
+- Zvuky: 15 hlasů × 2 semínka bez NaN a ořezu, dominantní kmitočty v pásmu druhů; za svítání 7 ptáků za 40 s, v poledne 1; po výbuchu 0 běžných ptáků, 3–5 poplašných hlasů.
+
+Testy: u_fire, t1–t20 (t13–t20 nové); t1 chodí 4 směry (u startu jsou nově balvany a keře), t7 scénáře na suché rovné louce (u startu teče řeka).
+
+Neověřeno: skutečné FPS na HD 520 s 8cm voxely (benchmark ⏱), poslech zvuků přírody, dotyk v prohlídce (dva prsty testovány jen voláním), vyvážení úrovní Řetězové reakce hraním, chování zvířat okem po delší době.
+
+Další krok (návrh): Výbušný golf nebo Záchrana zvěře z požáru (ROZVAHA_0.9 §5), mraky řízené počasím i v sandboxu, ukládání nastavení prohlídky.
+
+---
+
+# Historie
+
 # Stav – 2026-12-14 (verze 0.8.0, etapa 2.0)
 
 Hotovo:

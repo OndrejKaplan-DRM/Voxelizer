@@ -303,7 +303,7 @@ export class UI {
     row('Citlivost dotyku', rng('tsens', 0.3, 3, 0.1, (v) => v.toFixed(1)));
     // ovládání: klik na klávesu → stiskni novou (Esc zruší, Backspace vrátí výchozí)
     box.append(h('h3', { textContent: 'Ovládání (klikni na klávesu a stiskni novou · Esc zruší · ⌫ výchozí)' }));
-    for (const [grp, nm] of [['svet', 'Svět'], ['dilna', 'Dílna'], ['oba', 'Obojí']]) {
+    for (const [grp, nm] of [['svet', 'Svět'], ['prohl', 'Prohlídka krajiny'], ['dilna', 'Dílna'], ['oba', 'Obojí']]) {
       box.append(h('div', { className: 'info', textContent: nm }));
       for (const [id, g, lbl] of ACTIONS) {
         if (g !== grp) continue;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Voxelizer</title>
-<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu: v Ohnivé linii hasíš lesní požár výbuchy – kladeš nálože na rozbušku, děláš protipožární pásy, kropíš vodními vaky a sleduješ předpověď šíření ohně promítnutou do krajiny. K tomu sandbox Svět (procházení, kopání, stavění, výbuchy, den a noc) a Dílna na modelování z kostiček. Pohled z první osoby, 3D grafika WebGL.">
+<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu s realistickými výbuchy: v Ohnivé linii hasíš lesní požár náložemi, v Řetězové reakci jedním startem odpaluješ celou louku náloží. Sandbox s řekami, skalami, květinami, zvířaty a zvuky přírody, stavění z kostek, tekoucí voda, den a noc s hvězdami, přelet nad krajinou jako po mapě a Dílna na modelování z kostiček. 3D grafika WebGL z první osoby.">
 <style>
 :root { --bg: rgba(22,26,32,.92); --fg: #e8ecf2; --mut: #9aa6b6; --acc: #5cc8ff; --acc2: #ffb547; --bd: rgba(255,255,255,.12); }
 * { box-sizing: border-box; }
@@ -260,6 +260,23 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <tr><td>Svět</td><td>joystick vlevo = chůze (na okraji běh) · tažení prstem = rozhlížení · klepnutí = stavět / položit · podržení = kopat · tlačítka vpravo: skok, krčení, kopat, stavět, létání, TNT, velikost −/+, inventář, běh</td></tr>
 <tr><td>Dílna</td><td>1 prst = nástroj · 2 prsty = otáčet, roztáhnout = přiblížit, zakroutit = náklon · 3 prsty = posun · dvojí klepnutí = zaměřit · podržení = opačná akce · lišta vpravo: panel, ✋ ruka (1 prst otáčí), ◐ opak, zpět, znovu, výchozí pohled</td></tr>
 </table>
+<h3>Novinky 0.9.0</h3>
+<ul>
+<li><b>🔗 Řetězová reakce</b> (menu): odpal všechny nálože jedním startem. Relé = pravé tlačítko s TNT v ruce, G = odpálit (z 40 m a dál), Enter = další úroveň, Backspace = znovu, P = plán z výšky.</li>
+<li><b>🛩 Prohlídka krajiny</b> (P nebo menu): táhni = posun, kolečko / R F = výška, pravé tlačítko / Q E = otočit, dvojklik = přeletět, mezerník = vyhlídkový let, T = miniatura, Enter = hráč sem.</li>
+<li><b>🦌 Ekosystém</b> (menu): populace kraje v čase, přetočení o 50 let, myslivost zap/vyp. Zvířata kolem tebe se řídí krajem.</li>
+<li>Stavění „kostky cukru“: kostka sedne přesně na sousední, na zemi se zapustí podle terénu (zelená = do země, žlutá = do řady, bílá = na kostku, červená = nejde). Tekoucí voda (vodní blok) teče z kopce.</li>
+<li>Po smrti se oživíš na bezpečném místě (mise běží dál, −300 bodů). Skok 2× výš, sprint Shift 11 m/s, TNT na klávese 1.</li>
+</ul>
+<h3>Triky pod kapotou (0.9.0)</h3>
+<ol class="tricks">
+<li><b>Ekosystém jako maticový model.</b> Každý druh má třídy věk × pohlaví, porody na jaře, „vanovou“ úmrtnost; býložravci spásají trávu (Hollingova odezva II), vlk loví Holling II, liška III (při málu zajíců loví hraboše), šelma bere hlavně mláďata a staré (zranitelnost 3×). Myslivost, nosnost stanovišť, Poissonův šum malých populací a imigrace. 50 let = 1 200 herních dní za ~25 ms.</li>
+<li><b>Hlasy zvířat ze syntézy.</b> Pěvci = sinusové noty s klouzáním a vibratem, savci a vrány = pilový zdroj přes formantové pásmové propusti, chrapot = šum amplitudově modulovaný hlasivkami. Stejné čisté funkce běží ve hře i v testu v Node (offline render, kmitočty v pásmu druhu). Po výbuchu les ztichne a ozvou se poplašné hlasy.</li>
+<li><b>Les se drží, dokud nemá náhradu.</b> Při oddálení kamery se kreslí dosavadní jemné uzly, dokud není hotový hrubší rodič, a seznam kreslení se přepočítá hned po výběru uzlů – žádné díry ani „krabice“ z 20m voxelů.</li>
+<li><b>Voda jako buněčný automat</b> na mřížce kostek: padající voda drží sílu, hledá nejbližší spád do 4 buněk, po rovině slábne; každá buňka vyteče jen jednou → potok, ne povodeň.</li>
+<li><b>Kostky cukru.</b> Fáze mřížky se bere od nejbližší kostky (2× velikost), výška zapuštění z 9 bodů stopy: horní plocha nad terénem, nejvýš ¾ kostky v zemi, sousední kostky přesně lícují.</li>
+<li><b>Ohnivá koule s „kadeřemi“.</b> Plamenné obláčky s šumovou texturou, víření (rotace UV s úhlem ∝ (1−r)²) a fází, která se zpomaluje e<sup>−3t</sup> – oheň se valí, tichne a mění v saze.</li>
+</ol>
 <h3>Triky pod kapotou (0.8.0)</h3>
 <ol class="tricks">
 <li><b>Jedno volání kreslení na celý terén.</b> Všechny chunky leží v jednom vertex bufferu; místo přiděluje buddy alokátor (uvolnění = sloučení s „kamarádem“ XOR offsetem), při nedostatku se buffer zdvojí kopií přímo na GPU. Kreslí se přes WEBGL_multi_draw a počátek a měřítko chunku si shader vyzvedne z float textury podle gl_DrawID.</li>

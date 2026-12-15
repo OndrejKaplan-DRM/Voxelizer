@@ -1,5 +1,26 @@
 # Změny
 
+## 0.9.0 – 2026-12-15 · Příroda, voda, zvířata, zvuky a dvě nové hry
+- **Na Ondrovo přání z 15. 12.**:
+  - nejmenší voxel 2× větší (T460 8 cm, Vyvážená 4 cm, Kino 2 cm), bez jemné trávy;
+  - smrt: oživení na bezpečném místě, mise běží dál (−300 bodů), žádné „hraní mrtvého“;
+  - skok 2× výš (2,5 m), sprint 11 m/s, TNT na klávese 1;
+  - stavění „kostky cukru“: kostky na sebe přesně lícují, na zemi se zapustí podle terénu, barva rámečku ukazuje režim.
+- **Exploze**: masivnější ohnivá koule (třikrát víc plamenných obláčků ve vlnách, ohniska ve vzduchu, víření s fází, která se zpomaluje a „tichne“, oblouk vzhůru, saze později a víc dohořívání).
+- **Obloha**: Mieho halo, slunce s okrajovým ztemněním, paprsky v mracích, kupovité mraky se stínováním a řasy, Měsíc jako osvětlená koule s fázemi (úplněk prosvětlí noc), Mléčná dráha s prachovými trhlinami, barevné hvězdy, meteory; pod obzorem barva mlhy.
+- **Kamera**: rozostření popředí i pozadí jako objektiv (bokeh v ½ rozlišení s automatickým ostřením), paprsky skrz terén (Vyvážená, Kino).
+- **Příroda**: řeky s korytem, údolím a kaňony v horách (kaskády s pěnou), vrstvy hornin a skalní města, 23 druhů objektů (balvany, skaliska, pískovcové věže a brány, keře, kapradí, borůvčí, slunečnice, kopretiny, máky, levandule, muchomůrky a obří houby, kmeny, pařezy, rákos, lekníny, mraveniště, oblázky, vrby, břízy).
+- **Tekoucí voda**: vodní blok teče z kopce po nejbližším spádu (buněčný automat).
+- **Zvířata**: samec a samice (paroží), mláďata, staří (šediví, pomalejší), mrzáci (kulhají), plachost, trus, plavání a výstup z řeky (nikdo nepase dno), nový jelen. Vlci a lišky loví hlavně slabé.
+- **Ekosystém kraje 10 × 10 km**: věk × pohlaví, tráva, Holling II/III, myslivost, nosnost stanovišť, náhoda malých populací a imigrace; panel 🦌 s grafem a přetočením o 50 let (ověřeno 300 let: soužití bez vymírání, bez myslivosti přemnožení srnců a divočáků a úbytek jelenů).
+- **Zvuky přírody**: 15 procedurálních hlasů (kos, pěnkava, koňadra, kukačka, datel, vrána, puštík, cvrček, žáby, čmelák, jelen v říji, štěkající srnec, divočák, liška, kachna), šum listí, potok a příboj; ranní sbor, noc, roční doby; po výbuchu ztichne les a ozvou se vrány.
+- **Prohlídka krajiny** (P / menu): přelet a posun jako po mapě ve stylu Planetky 8, dvojklik = přelet, vyhlídkový let, miniatura (tilt-shift), hráč sem.
+- **Nová hra Řetězová reakce** (menu): hlavolam na fyzice náloží – přenos detonace do 0,6·W^⅓, ohnivá koule zapálí, vlna nad 20 kPa odhodí; relé, bezpečná vzdálenost, hvězdy a rekordy.
+- **Opravy**:
+  - náhled v okně claude.ai (blob: workery zakázané) → vlákna přes data: URL a test „ping“, jinak tichý přechod na hlavní vlákno bez varování;
+  - díry a „krabice“ v terénu při změně detailu (seznam kreslení hned po výběru uzlů, jemné uzly se drží do načtení hrubších, podzemní hornina bez sukní).
+- Testy: t13 vlákna, t14 smrt, t15 stavění, t16 příroda, t17 ekologie (300 let), t18 zvuky (offline syntéza v Node), t19 prohlídka, t20 řetězová reakce.
+
 ## 0.8.0 – 2026-12-14 · Turbo pro T460 a hra Ohnivá linie
 - **Hra Ohnivá linie**: lesní požár hasíš výbuchy.
   - Kráter a výhoz dělají pás bez paliva, rázová vlna nad 35 kPa sfoukne plameny, nad 50 kPa padají stromy.

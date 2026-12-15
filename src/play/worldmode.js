@@ -395,23 +395,7 @@ export class WorldMode {
     if (pl.dead && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) { if (this.game) this.game.respawn(); else this.respawn(); }
     if (this.game) { this.hl.visible = false; if (locked && !pl.dead) this.game.input(h, dt); else this.game.ringA.visible = this.game.ringB.visible = false; }
     else if (locked && h && !pl.dead) this.sandboxActions(h, it, ui, dt);
-    // prostředí
-    this.sky.update(dt, this.camera);
-    this.autofocus(dt);
-    if (this.sky.day !== this.ecoDay) { if (this.ecoDay != null) this.eco.step(); this.ecoDay = this.sky.day; }
-    if (!this.game) this.water.update(dt);
-    SHARED.time.value = this.t;
-    SHARED.under.value = pl.headWater ? 1 : 0;
-    const far = this.stream.range;
-    SHARED.fogFar.value = far * 1.05; SHARED.fogNear.value = Math.min(90, far * 0.25);
-    if (this.camera.far !== far * 1.3) { this.camera.far = far * 1.3; this.camera.updateProjectionMatrix(); }
-    const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
-    ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
-    this.animals.season = Math.floor((this.eco.day % 24) / 6);
-    if ((this.senvT += dt) > 1) { this.senvT = 0; this.senv = soundEnv(this.type, this.seed, pl.p.x, pl.p.z); }
-    const G = this.game, sv = this.senv;
-    this.nature.update(dt, { pos: pl.p, tod: this.sky.t, season: Math.floor((this.eco.day % 24) / 6), forest: sv.forest, water: sv.water, flow: sv.flow, wind: Math.hypot(WIND.x, WIND.z) / 12,
-      rain: !!(G && G.rainT >= 0), under: pl.headWater, night: SHARED.night.value, mute: !!(G && G.st === 'brief') });
+    this.environment(dt, pl);
     this.stream.update(this.camera, this.tour.on ? 7 : 4);   // prohlídka: kamera letí rychle, víc nahrávání za snímek
     this.parts.update(dt); this.debris.update(dt);
     // vítr: směr a síla podle semínka, pomalé kolísání a nárazy (ve hře ho řídí mise)
@@ -577,6 +561,26 @@ export class WorldMode {
     for (const W of this.lod.levels) for (const c of W.chunks.values()) c.gpu = null;   // místa ve starém bufferu neplatí
     this.stream.remeshAll(); this.stream.dirtyVis = true;
     FIRE.tex = null; FIRE.ftex = null;    // FireGfx.upload je vytvoří znovu z aktuálního stavu požáru
+  }
+  // prostředí: obloha a mraky, ostrost, ekosystém, voda, mlha, vítr a zvuky přírody
+  environment(dt, pl) {
+    this.sky.update(dt, this.camera);
+    { const cu = this.sky.u.cloudy, want = this.game && this.game.rainT >= 0 ? 0.9 : 0.3; cu.value += (want - cu.value) * Math.min(1, dt * 0.2); }   // déšť v misi: zatažená obloha (mraky i paprsky)
+    this.autofocus(dt);
+    if (this.sky.day !== this.ecoDay) { if (this.ecoDay != null) this.eco.step(); this.ecoDay = this.sky.day; }
+    if (!this.game) this.water.update(dt);
+    SHARED.time.value = this.t;
+    SHARED.under.value = pl.headWater ? 1 : 0;
+    const far = this.stream.range;
+    SHARED.fogFar.value = far * 1.05; SHARED.fogNear.value = Math.min(90, far * 0.25);
+    if (this.camera.far !== far * 1.3) { this.camera.far = far * 1.3; this.camera.updateProjectionMatrix(); }
+    const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
+    ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
+    this.animals.season = Math.floor((this.eco.day % 24) / 6);
+    if ((this.senvT += dt) > 1) { this.senvT = 0; this.senv = soundEnv(this.type, this.seed, pl.p.x, pl.p.z); }
+    const G = this.game, sv = this.senv;
+    this.nature.update(dt, { pos: pl.p, tod: this.sky.t, season: Math.floor((this.eco.day % 24) / 6), forest: sv.forest, water: sv.water, flow: sv.flow, wind: Math.hypot(WIND.x, WIND.z) / 12,
+      rain: !!(G && G.rainT >= 0), under: pl.headWater, night: SHARED.night.value, mute: !!(G && G.st === 'brief') });
   }
   // Řetězová reakce: hlavolam na louce před hráčem (jen v sandboxu); znovu = konec
   startChain(level) {

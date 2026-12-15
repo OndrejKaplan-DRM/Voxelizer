@@ -36,9 +36,15 @@ await snap(page, 'test/out/world.png');
 R.walk = await page.evaluate(() => {
   const v = window.__vox, w = v.app.world, p = w.player;
   const IN = null; const k = { fwd: true };
-  const x0 = p.p.x, z0 = p.p.z;
-  for (let i = 0; i < 180; i++) { p.update(1 / 60, { keys: k }); }
-  return { moved: +Math.hypot(p.p.x - x0, p.p.z - z0).toFixed(2), y: +p.p.y.toFixed(2), ground: p.ground };
+  // od 0.9.0 jsou u startu balvany, keře a řeka: zkusit 4 směry, platí nejdelší cesta (člověk by překážku obešel)
+  const s0 = p.p.clone(), yaw0 = p.yaw; let best = 0, out = null;
+  for (let d = 0; d < 4; d++) {
+    p.p.copy(s0); p.v.set(0, 0, 0); p.yaw = yaw0 + d * Math.PI / 2;
+    for (let i = 0; i < 180; i++) { p.update(1 / 60, { keys: k }); }
+    const m = Math.hypot(p.p.x - s0.x, p.p.z - s0.z); if (m > best) { best = m; out = { moved: +m.toFixed(2), y: +p.p.y.toFixed(2), ground: p.ground, dir: d }; }
+  }
+  p.p.copy(s0); p.v.set(0, 0, 0); p.yaw = yaw0;
+  return out;
 });
 // dostreamovat okolí nové polohy
 for (let i = 0; i < 200; i++) { const ok = await page.evaluate(() => { const v = window.__vox, w = v.app.world; v.step(1 / 30, 2); w.stream.dirtySel = true; return w.stream.readyNear(); }); if (ok) break; await page.waitForTimeout(80); }

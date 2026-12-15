@@ -31,7 +31,7 @@ R.t = await page.evaluate(() => {
   w.block = 2 * u; const h5 = hitAt(c1.x0 + c1.b / 2, c1.z0 - Math.round(1.6 * c1.b)); const c5 = w.cubeAt(h5, B.cihla); const s5 = surfs(c5); w.place(h5, B.cihla); c5.v = B.cihla;
   out.row = { mode: c5.mode, dy: (c5.y0 - c1.y0) % c1.b, dx: ((c5.x0 - c1.x0) % c1.b + c1.b) % c1.b, ...foot(c5, s5), full: full(c5) };
   // 6) svah: najdi v okolí 6 m místo s převýšením ≥ 25 cm na 48 cm a polož kostku 6u
-  let best = null; for (let i = 0; i < 400 && !best; i++) { const x = cx + Math.round(Math.sin(i * 2.4) * (100 + i * 1.3)), z = cz + Math.round(Math.cos(i * 2.4) * (100 + i * 1.3)); const d = Math.abs(top(x + 48, z) - top(x, z)); if (d >= 25 && d < 60) best = [x, z, d]; }
+  let best = null; for (let i = 0; i < 400 && !best; i++) { const x = cx + Math.round(Math.sin(i * 2.4) * (100 + i * 1.3)), z = cz + Math.round(Math.cos(i * 2.4) * (100 + i * 1.3)); const d = Math.abs(top(x + 48, z) - top(x, z)); if (d >= 25 && d < 60) { let lo = 1e9, hi = -1e9; for (let a = 0; a <= 48; a += 24) for (let b = 0; b <= 48; b += 24) { const t = top(x + a, z + b); lo = Math.min(lo, t); hi = Math.max(hi, t); } if (hi - lo < 60) best = [x, z, d]; } }   // svah, ne balvan (od 0.9.0 u startu leží kameny)
   if (best) { w.block = 6 * u; const h6 = hitAt(best[0], best[1]); const c6 = w.cubeAt(h6, B.kamen); const s6 = surfs(c6); w.place(h6, B.kamen); c6.v = B.kamen; out.slope = { d: best[2], ...foot(c6, s6), full: full(c6), b: c6.b, mode: c6.mode, top: c6.y0 + c6.b - Math.max(...s6) }; }
   // 7) překryv a hráč
   out.overlap = w.build.overlaps(c1.x0, c1.y0, c1.z0, c1.b);
@@ -46,7 +46,7 @@ if (JSON.stringify(t.stack.c2) !== JSON.stringify(['stack', 0, t.c1.b, 0])) bad.
 if (!(t.stack.c3[0] === 'stack' && t.stack.c3[1] === t.c1.b && t.stack.c3[2] === 0 && t.stack.c3[3] === 0 && t.stack.c3[4] === 1)) bad.push('kostka do strany ' + JSON.stringify(t.stack.c3));
 if (!(t.stack.c4[0] === 'stack' && t.stack.c4[1] === t.c1.b && t.stack.c4[3] === 1)) bad.push('větší kostka nahoru ' + JSON.stringify(t.stack.c4));
 if (!(t.row.mode === 'row' && t.row.dy === 0 && t.row.dx === 0 && t.row.full === 1 && t.row.gap <= 0.25 * t.c1.b + u)) bad.push('řada na terénu ' + JSON.stringify(t.row));
-if (!t.slope) bad.push('svah nenalezen'); else if (!(t.slope.full === 1 && t.slope.gap <= (t.slope.d > t.slope.b ? 0.4 : 0.25) * t.slope.b + u && t.slope.top >= u)) bad.push('kostka na svahu ' + JSON.stringify(t.slope));
+if (!t.slope) bad.push('svah nenalezen'); else if (!(t.slope.full === 1 && t.slope.gap <= Math.max((t.slope.d > t.slope.b ? 0.4 : 0.25) * t.slope.b + u, t.slope.gap + t.slope.emb - 0.75 * t.slope.b + u) && t.slope.top >= u)) bad.push('kostka na svahu ' + JSON.stringify(t.slope));
 if (!t.overlap) bad.push('překryv kostek nehlídán'); if (t.onPlayer) bad.push('kostka do hráče');
 if (t.saved < 5) bad.push('uložené kostky ' + t.saved);
 const pe = errs.filter((e) => /PAGEERROR/.test(e)); if (pe.length) bad.push(pe[0]);

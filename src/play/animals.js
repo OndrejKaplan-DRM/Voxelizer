@@ -288,6 +288,27 @@ export class Animals {
       if (r && rnd() < r * T) natureCall(a.sp, { x: a.x, y: a.y + 0.6, z: a.z }, a.sp === 'jelen' ? 0.7 : 0.45);
     }
   }
+  // rozmnožování: dobře živený dospělý s partnerem svého druhu poblíž, populace pod stropem
+  breedStep(a, s, g) {
+    if (a.age >= 1 && a.hunger < 0.4 && a.thirst < 0.6 && a.st !== 'flee' && a.st !== 'sleep' && (a.breed -= g) <= 0) {
+      a.breed = 600 + rnd() * 600;
+      const mate = this.list.find((q) => q !== a && q.sp === a.sp && !q.dead && q.age >= 1 && Math.hypot(q.x - a.x, q.z - a.z) < 25);
+      if (mate && this.count(a.sp) < s.n + 4) {
+        const y = s.swim ? this.surf(a, a.x, a.z, a.y) : a.y, c = this.add(a.sp, a.x + (rnd() - 0.5) * 0.6, y ?? a.y, a.z + (rnd() - 0.5) * 0.6, a.herd, 0.15);
+        c.mom = a.id; c.hunger = 0.1; c.breed = 1e9; a.hunger += 0.15; this.births = (this.births || 0) + 1;
+      }
+    }
+    if (a.age >= 1 && a.breed > 1e8) a.breed = 600 + rnd() * 600;   // dospělé mládě
+  }
+  // neplavec ve vodě: plave k nejbližšímu nízkému břehu (nikdo nepase dno); vrací true, když se tím krok končí
+  waterGuard(a, s, dt) {
+    if (!s.swim && !s.bird && !a.flung && this.wet(a.x, a.y + 0.3, a.z)) {
+      a.wetT = (a.wetT || 0) + dt;
+      if (a.shore == null || a.tm < -5) { a.shore = this.dryDir(a); a.tm = 0; }
+      a.st = 'wander'; a.want = a.shore; a.spd = s.walk * 1.6; a.look = 0; return true;
+    }
+    a.shore = null; a.wetT = 0; return false;
+  }
   think(a, dt, g, E) {
     const s = a.s, pl = E.pl;
     if (a.dead) { a.deadT += dt; a.v = 0; return; }
@@ -299,21 +320,8 @@ export class Animals {
     if (a.age < 1) a.age = Math.min(1, a.age + g / 2400);
     if (a.hunger >= 1) { a.starve = (a.starve || 0) + g; if (a.starve > 600) { this.kill(a); return; } } else a.starve = 0;
     a.tm -= dt;
-    // rozmnožování: dobře živený dospělý s partnerem svého druhu poblíž, populace pod stropem
-    if (a.age >= 1 && a.hunger < 0.4 && a.thirst < 0.6 && a.st !== 'flee' && a.st !== 'sleep' && (a.breed -= g) <= 0) {
-      a.breed = 600 + rnd() * 600;
-      const mate = this.list.find((q) => q !== a && q.sp === a.sp && !q.dead && q.age >= 1 && Math.hypot(q.x - a.x, q.z - a.z) < 25);
-      if (mate && this.count(a.sp) < s.n + 4) {
-        const y = s.swim ? this.surf(a, a.x, a.z, a.y) : a.y, c = this.add(a.sp, a.x + (rnd() - 0.5) * 0.6, y ?? a.y, a.z + (rnd() - 0.5) * 0.6, a.herd, 0.15);
-        c.mom = a.id; c.hunger = 0.1; c.breed = 1e9; a.hunger += 0.15; this.births = (this.births || 0) + 1;
-      }
-    }
-    if (a.age >= 1 && a.breed > 1e8) a.breed = 600 + rnd() * 600;   // dospělé mládě
-    if (!s.swim && !s.bird && !a.flung && this.wet(a.x, a.y + 0.3, a.z)) {
-      a.wetT = (a.wetT || 0) + dt;
-      if (a.shore == null || a.tm < -5) { a.shore = this.dryDir(a); a.tm = 0; }
-      a.st = 'wander'; a.want = a.shore; a.spd = s.walk * 1.6; a.look = 0; return;
-    } else { a.shore = null; a.wetT = 0; }
+    this.breedStep(a, s, g);
+    if (this.waterGuard(a, s, dt)) return;
     // trus: po čase na suché zemi (pastva, chůze)
     if (!s.bird && (a.poop -= g) <= 0) { a.poop = (s.len > 1 ? 180 : 120) + rnd() * 360; if (!this.wet(a.x, a.y + 0.05, a.z)) this.dropping(a); }
     // přirozená smrt stářím (vzácná): mršina zůstane a přivolá mrchožrouty

@@ -26,6 +26,10 @@ export const ACTIONS = [
   ['cIn', 'dilna', 'Kamera: přiblížit', ['PageUp', 'Equal', 'NumpadAdd']], ['cOut', 'dilna', 'Kamera: oddálit', ['PageDown', 'Minus', 'NumpadSubtract']],
   ['cHome', 'dilna', 'Kamera: výchozí pohled', ['Home']],
   ['sRot', 'dilna', 'Výběr: otočit', ['KeyR']], ['sMirror', 'dilna', 'Výběr: zrcadlit', ['KeyM']],
+  // prohlídka krajiny (vlastní skupina: v prohlídce mají klávesy jiný význam než ve Světě)
+  ['pAuto', 'prohl', 'Vyhlídkový let', ['Space']], ['pHere', 'prohl', 'Hráč sem', ['Enter']], ['pTilt', 'prohl', 'Miniatura (rozostření)', ['KeyT']],
+  ['pLeft', 'prohl', 'Otočit vlevo', ['KeyQ']], ['pRight', 'prohl', 'Otočit vpravo', ['KeyE']],
+  ['pUp', 'prohl', 'Výš', ['KeyR', 'PageUp']], ['pDown', 'prohl', 'Níž', ['KeyF', 'PageDown']],
   // obojí
   ['switch', 'oba', 'Přepnout Dílna / Svět', ['F2']], ['help', 'oba', 'Ovládání a nápověda', ['KeyH', 'F1']], ['debug', 'oba', 'Ladicí údaje', ['F3']],
 ];

@@ -323,6 +323,11 @@ export class Blasts {
       for (let i = 0; i < 2 + k * 0.2; i++) { const a = R() * 6.283, r = R() * ringR(e.t) * 1.3, hc = rise(e.t); this.wm.parts.spawn(x + drift.x + tilt[0] * hc + Math.cos(a) * r, y + hc * (0.5 + R() * 0.4), z + drift.z + tilt[1] * hc + Math.sin(a) * r, WIND.x, -0.6, WIND.z, 0.05, 0.045, 0.04, 14, 0.015 + R() * 0.025, 0.03); }
       return true;
     } });
+    this.afterFires(e, I, R, Rf, tGlow, k);
+  }
+  // dohořívání po výbuchu: hořící pahýly, kmeny a keře a ohníčky na zemi kolem kráteru
+  afterFires(e, I, R, Rf, tGlow, k) {
+    const { x, y, z } = e, S = this.wm.smoke;
     // hořící pahýly, kmeny a keře v ohnivé kouli a kolem ní: oheň tam, kde nad zemí zůstalo dřevo (0,4–8 m)
     for (let i = 0, made = 0; i < 40 + k * 3 && made < 6 + k * 0.6; i++) {
       const a = R() * 6.283, r = I.crater.R * 1.15 + R() * Rf * 1.4, fx = x + Math.cos(a) * r, fz = z + Math.sin(a) * r, dur = 20 + R() * 50;
