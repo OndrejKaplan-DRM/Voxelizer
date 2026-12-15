@@ -7,6 +7,7 @@ let MAT = null, RGB = null;
 self.onmessage = (e) => {
   const m = e.data;
   if (m.t === 'pal') { MAT = m.mat; RGB = m.rgb; return; }
+  if (m.t === 'ping') { self.postMessage({ t: 'pong', id: m.id }); return; }
   if (m.t === 'gen') {
     const t0 = performance.now();
     const r = genChunk(m.world, m.seed, m.L, m.cx, m.cy, m.cz, m.ops);

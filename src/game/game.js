@@ -12,6 +12,8 @@ import { BOOST } from '../play/tnt.js';
 import { WIND } from '../render/smoke.js';
 import { SHARED } from '../render/voxmat.js';
 import { VS } from '../core/const.js';
+import { heightAt, WORLDS } from '../world/gen.js';
+const SEA = WORLDS.krajina.sea;
 import { IN } from '../ui/input.js';
 import { act, actHit } from '../ui/keymap.js';
 import { sfx } from '../audio/audio.js';
@@ -154,7 +156,8 @@ export class Game {
       if (this.st === 'play' && T >= this.M.rain) { this.st = 'rain'; this.rainT = T; f.rain(45); this.say('Přichází déšť. Požár slábne.', 5); this.audio.rain(true); }
       if (this.st === 'rain' && T - this.rainT > 9) this.finish(true);
       if (this.st === 'play' && this.cabins.list.length && this.cabins.saved === 0) this.finish(false, 'Všechny chaty shořely.');
-      if (this.st === 'play' && wm.player.dead) this.finish(false, 'Zahynul jsi: ' + (wm.deathCause || 'oheň') + '.');
+      if (wm.player.dead && !this.wasDead) { this.deaths++; this.say('Zahynul jsi. Klikni pro návrat na stanoviště (−300 bodů).', 6, true); }
+      this.wasDead = wm.player.dead;
       // uhašeno: nic nehoří, nic nedoutná, žádné žhavé částice ve vzduchu – 12 s v kuse (budoucí vznícení přicházejí jen z nich)
       const quiet = T > 20 && f.stats.burning === 0 && f.stats.torching === 0 && f.embers.length === 0 && !this.ignQ.some((q) => !q.done) && !this.M.lightning;
       this.calm = quiet ? this.calm + dt : 0;
@@ -177,8 +180,24 @@ export class Game {
     sfx(d < 120 ? 'explo.near' : 'explo.far', { x, y: y + 20, z }, { vol: quiet ? 0.3 : 0.8, delay: d / 343, rate: 0.45 });
   }
   // teplo: nad ~0,6 zranění; ve spáleništi a ve vodě nic
+  // návrat po smrti: start mise nebo bezpečnější místo poblíž (nehoří, nejmíň žáru, spáleniště = „černá je bezpečná“, ne voda)
+  respawn() {
+    const wm = this.wm, f = this.fire, p = wm.player.p, M = this.M;
+    const C = [[M.cx + M.spawn[0], M.cz + M.spawn[1]]];
+    for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, r = 25 + (k % 3) * 20; C.push([p.x + Math.sin(a) * r, p.z + Math.cos(a) * r]); }
+    let best = C[0], bs = -1e9;
+    C.forEach(([x, z], i) => {
+      const c = f.idx(x, z); if (c < 0) return;
+      const y = heightAt(wm.type, wm.seed, x, z); if (y < SEA + 0.3) return;
+      const s = -f.heatAt(x, z, 12) * 10 - (f.state[c] === S_BURN ? 20 : 0) + (f.state[c] === S_BURNT || !f.fuel[c] ? 3 : 0) + (i === 0 ? 2 : 0);
+      if (s > bs) { bs = s; best = [x, z]; }
+    });
+    wm.respawnAt(best[0], best[1]); this.safeT = wm.t + 4;
+    this.say('Zpátky na stanovišti. Pozor na žár – 4 s jsi chráněný.', 4);
+  }
   heat(dt) {
     const wm = this.wm, p = wm.player.p, f = this.fire;
+    if (wm.player.dead || wm.t < (this.safeT || 0)) { this.hot = 0; return; }
     const c = f.idx(p.x, p.z), above = c >= 0 ? p.y - f.elev[c] : 99;
     if (wm.player.inWater || above > 6) { this.hot = 0; return; }
     const h = f.heatAt(p.x, p.z, 7) * Math.max(0, 1 - above / 6); this.hot = h;
@@ -210,6 +229,7 @@ export class Game {
   // --- vstup (WorldMode.update, když je hra zamčená a hráč žije); h = cíl paprsku ve voxelech L0 ---
   input(h, dt) {
     const wm = this.wm, it = wm.slots[wm.sel] || {}, id = it.id;
+    if (wm.player.dead) return;
     if (actHit('forecast')) { this.showFc = !this.showFc; this.say(this.showFc ? 'Předpověď požáru zapnuta (čáry po 30 s)' : 'Předpověď vypnuta'); }
     if (actHit('detonate')) this.detonate();
     for (let i = 0; i < 5; i++) if (actHit('slot' + (i + 1))) wm.sel = i;
@@ -278,6 +298,7 @@ export class Game {
     const left = this.stock[50] * 20 + this.stock[400] * 60 + this.stock.water * 30;
     const parts = [['Zachráněné chaty', cab + ' / ' + cabN, cab * 1000], ['Les nezasažený', Math.round(forest * 100) + ' %', Math.round(forest * 2500)],
       ['Nespálená plocha', Math.round(land * 100) + ' %', Math.round(land * 1500)], ['Zvířata naživu', alive + ' / ' + this.animals0, alive * 40], ['Ušetřené nálože', '', left]];
+    if (this.deaths) parts.push(['Smrti', String(this.deaths), -300 * this.deaths]);
     const total = parts.reduce((s, p) => s + p[2], 0);
     const win = this.result ? this.result.win : cab > 0;
     const stars = !win || !cab ? 0 : total >= this.M.stars[1] ? 3 : total >= this.M.stars[0] ? 2 : 1;
@@ -286,6 +307,7 @@ export class Game {
   finish(win, why = '') {
     if (this.st === 'end') return;
     this.st = 'end'; this.audio.end(win);
+    if (this.wm.player.dead) this.wm.respawnAt(this.wm.player.p.x, this.wm.player.p.z);   // výsledky nikdy přes „Zemřel jsi“
     this.result = { win }; const s = this.score(); this.result = { win, why, ...s, T: this.T };
     if (win && this.M.id !== 'volna') {
       try { const P = JSON.parse(localStorage.getItem('vox-fire') || '{}'); const o = P[this.M.id] || {}; P[this.M.id] = { best: Math.max(o.best || 0, s.total), stars: Math.max(o.stars || 0, s.stars) }; localStorage.setItem('vox-fire', JSON.stringify(P)); } catch (e) { /* */ }

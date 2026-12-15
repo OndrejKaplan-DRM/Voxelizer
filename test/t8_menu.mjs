@@ -36,10 +36,10 @@ await page.keyboard.press('Escape'); await step();
 // hodnota položky: TNT opakované číslo → těžší, kostka → větší (svět bez zámku myši: přes itemStep a hotbar)
 R.kg = await page.evaluate(() => { const w = window.__vox.app.world; w.sel = 7; w.slots[7] = { k: 'tool', id: 'tnt', kg: 50 }; w.itemStep(1); const a = w.slots[7].kg; w.itemStep(1); const b = w.slots[7].kg; w.itemStep(1); return [a, b, w.slots[7].kg]; });
 if (R.kg.join() !== '400,3200,3200') bad.push('TNT hodnota ' + R.kg);
-R.block = await page.evaluate(() => { const w = window.__vox.app.world; w.sel = 0; const a = w.block; w.itemStep(1); const b = w.block; w.itemStep(-1); return [a, b, w.block]; });
+R.block = await page.evaluate(() => { const w = window.__vox.app.world; w.sel = 1; const a = w.block; w.itemStep(1); const b = w.block; w.itemStep(-1); return [a, b, w.block]; });
 if (!(R.block[1] > R.block[0] && R.block[2] === R.block[0])) bad.push('kostka hodnota ' + R.block);
 // klik na vybraný slot hotbaru = +, pravý = −
-R.hot = await page.evaluate(() => { const w = window.__vox.app.world, s = document.querySelectorAll('#hotbar .slot'); w.sel = 0; const a = w.block; s[0].click(); const b = w.block; document.querySelectorAll('#hotbar .slot')[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); return [a, b, w.block]; });
+R.hot = await page.evaluate(() => { const w = window.__vox.app.world, s = document.querySelectorAll('#hotbar .slot'); w.sel = 1; const a = w.block; s[1].click(); const b = w.block; document.querySelectorAll('#hotbar .slot')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); return [a, b, w.block]; });
 if (!(R.hot[1] > R.hot[0] && R.hot[2] === R.hot[0])) bad.push('hotbar klik ± ' + R.hot);
 // zásoba a zhaslé nálože: 6 zhaslých nebrání položení, zásoba ubývá
 R.tnt = await page.evaluate(() => {

@@ -158,7 +158,7 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <div id="hotbar"></div>
 <div id="cross"></div>
 <div id="hp"><div></div></div>
-<div id="death"><div><b>Zemřel jsi</b><br><span id="deathCause"></span><br><small>Klikni (nebo klepni) pro návrat na začátek</small></div></div>
+<div id="death"><div><b>Zemřel jsi</b><br><span id="deathCause"></span><br><small id="deathHint">Klikni (nebo klepni) pro návrat na začátek</small></div></div>
 <div id="dbg"></div>
 <div id="toasts"></div>
 <div id="clickPlay"><div>Klikni pro hraní<br><span style="font-size:13px;color:#bbb">Tab / E inventář · Alt (podržet) volná myš · Esc menu · F1 ovládání · F2 Dílna</span></div></div>
@@ -257,6 +257,6 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <li><b>Generátor 2–4,7× rychlejší.</b> Sloupec výšek se drží v LRU mezipaměti a fond workerů posílá svislý stoh chunků do stejného workeru (afinita); sklon a vlhkost jsou hladké funkce, takže se počítají na hrubé mřížce a interpolují; šum jeskyní se vzorkuje jen v uzlech po 4 voxelech a trilineárně (64× méně volání šumu).</li>
 <li><b>Výbuch podle Kingeryho–Bulmashe</b> řídí i hašení: dosah sfouknutí, rozmetání paliva a lámání stromů jsou vzdálenosti, kde přetlak klesne na 35, 70 a 50 kPa (bisekce na monotónní funkci).</li>
 </ol></div>
-<script src="app.js?v=0.8.0"></script>
+<script src="app.js?v=0.9.0"></script>
 </body>
 </html>

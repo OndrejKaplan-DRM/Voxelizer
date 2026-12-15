@@ -24,6 +24,7 @@ import { Debris } from '../render/debris.js';
 import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
 import { Player } from './player.js';
+import { Builder } from './build.js';
 import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
 import { sfx, ambience, setListener } from '../audio/audio.js';
@@ -40,6 +41,7 @@ const KGS = [50, 400, 3200];
 
 export class WorldMode {
   constructor(app, { type = 'krajina', seed = 1234, quality = null, mission = null } = {}) {
+    if (app.ui && app.ui.death) app.ui.death(null);      // překryv „Zemřel jsi“ z minulého světa nesmí zůstat (hraní „jako mrtvý“)
     const Q = quality || { q: 1, minL: 2, range: 600, dof: false, lowFx: true };
     this.app = app; this.type = type; this.seed = seed;
     const W = WORLDS[type] || WORLDS.krajina;
@@ -47,6 +49,7 @@ export class WorldMode {
     this.fxScene = new THREE.Scene();      // kouř, oheň, prstence: kreslí se po vodě (s efekty v ½ rozlišení)
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, Q.range * 1.3);
     this.lod = new LodWorld({ yMin: W.yMin, yMax: W.yMax, below: B.tmavykamen });
+    this.build = new Builder(this);
     this.world = this.lod.L0;
     this.lod.gen = (L, cx, cy, cz) => genChunk(type, seed, L, cx, cy, cz, this.lod.opsFor({ L, cx, cy, cz }));
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
@@ -63,7 +66,7 @@ export class WorldMode {
     this.windA = hash01(seed, 3, 7) * Math.PI * 2; this.windS = 1 + hash01(seed, 5, 1) * 4;
     const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
     this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
-    this.brush = 8; this.block = 10;      // poloměr štětce kopání a hrana stavební kostky (ve voxelech = cm)
+    this.block = 2 * this.blockUnit(); this.brush = Math.round(this.block * 0.8);   // hrana stavební kostky a poloměr štětce (voxely = cm)
     this.spawned = false;
     // zvýraznění cíle
     const hb = new THREE.BoxGeometry(VS * 1.004, VS * 1.004, VS * 1.004);
@@ -74,8 +77,8 @@ export class WorldMode {
     this.rings = [];
     // hotbar: 9 slotů
     this.slots = [
-      { k: 'block', v: B.trava }, { k: 'block', v: B.kamen }, { k: 'block', v: B.prkna }, { k: 'block', v: B.cihla },
-      { k: 'block', v: B.sklo }, { k: 'block', v: B.lampa }, { k: 'block', v: B.voda }, { k: 'tool', id: 'tnt', kg: 50 }, { k: 'model', id: null },
+      { k: 'tool', id: 'tnt', kg: 50 }, { k: 'block', v: B.trava }, { k: 'block', v: B.kamen }, { k: 'block', v: B.prkna }, { k: 'block', v: B.cihla },
+      { k: 'block', v: B.sklo }, { k: 'block', v: B.lampa }, { k: 'block', v: B.voda }, { k: 'model', id: null },
     ];
     this.sel = 0; this.rot = 0; this.digT = 0; this.placeT = 0;
     // zásoba náloží: každý druh se sám doplňuje (po regen s jeden kus) do max; v inventáři jde doplnit hned
@@ -93,6 +96,7 @@ export class WorldMode {
   // předvolba kvality za běhu (detail, nejjemnější úroveň, dohled, rozmazání, kouř v ½ rozlišení)
   setQuality(E) {
     const s = this.stream; s.q = E.q; s.minL = E.minL; s.range = E.range; s.dirtySel = true;
+    const u = this.blockUnit(); this.block = Math.max(u, Math.round(this.block / u) * u); this.brush = Math.max(u, this.brush);
     this.post.enabled = !!E.dof; this.post.lowFx = E.lowFx !== false;
   }
 
@@ -131,10 +135,12 @@ export class WorldMode {
     this.app.ui.hotbar();
   }
   // velikosti štětce a kostky: 1, 2, 3, 5, 8, 10, 15, 20, 30, 50 cm
+  // stavební jednotka = nejjemnější kreslený voxel (T460 8 cm): menší kostka by se v hrubší úrovni ztratila (většina z 8)
+  blockUnit() { return 1 << (this.stream ? this.stream.minL : 3); }
   sizeStep(d) {
-    const S = [1, 2, 3, 5, 8, 10, 15, 20, 30, 50];
+    const u = this.blockUnit(), S = [1, 2, 3, 4, 6, 8].map((k) => k * u);
     let i = S.findIndex((q) => q >= this.block); if (i < 0) i = S.length - 1;
-    i = Math.max(0, Math.min(S.length - 1, i + d)); this.block = S[i]; this.brush = Math.max(1, Math.round(S[i] * 0.8));
+    i = Math.max(0, Math.min(S.length - 1, i + d)); this.block = S[i]; this.brush = Math.max(u, Math.round(S[i] * 0.8));
     this.app.toast(`Kostka ${this.block} cm · štětec ⌀ ${this.brush * 2} cm`);
   }
   slotItem() { return this.slots[this.sel]; }
@@ -167,15 +173,23 @@ export class WorldMode {
     sfx(m === M_GLASS ? 'glass.break' : (v === B.kmen || v === B.prkna) ? 'debris.wood' : m === M_LEAVES ? 'swipe' : 'debris.stone', { x: c, y: cy, z: cz }, { vol: 0.35 + Math.min(0.5, n / 60000) });
   }
   // stavění: kostka o hraně block (cm) zarovnaná na mřížku kostek
+  // kam by šla kostka (náhled i stavba): „kostky cukru“ (build.js); voda zůstává po staru – vyplní jen prázdno v mřížce
+  cubeAt(h, v) {
+    const b = this.block, u = this.blockUnit();
+    if (pal.mat[v] === M_WATER) { const x0 = Math.floor((h.x + h.nx) / b) * b, y0 = Math.floor((h.y + h.ny) / b) * b, z0 = Math.floor((h.z + h.nz) / b) * b; return { x0, y0, z0, b, mode: 'water', ok: true }; }
+    const R = this.lod.ray, solid = (x, y, z) => { const w = R.get(x, y, z); return w > 0 && pal.mat[w] !== M_WATER; };
+    const c = this.build.cubeAt(h, b, u, solid), p = this.player.p, hw = this.player.hw, { x0, y0, z0 } = c;
+    const inPl = x0 * VS < p.x + hw && (x0 + b) * VS > p.x - hw && y0 * VS < p.y + this.player.h && (y0 + b) * VS > p.y && z0 * VS < p.z + hw && (z0 + b) * VS > p.z - hw;
+    c.ok = !inPl && !this.build.overlaps(x0, y0, z0, b);
+    return c;
+  }
   place(h, v) {
-    const b = this.block;
-    const tx = h.x + h.nx, ty = h.y + h.ny, tz = h.z + h.nz;
-    const x0 = Math.floor(tx / b) * b, y0 = Math.floor(ty / b) * b, z0 = Math.floor(tz / b) * b;
-    const p = this.player.p, hw = this.player.hw, isSolid = pal.mat[v] !== M_WATER;
-    if (isSolid && x0 * VS < p.x + hw && (x0 + b) * VS > p.x - hw && y0 * VS < p.y + this.player.h && (y0 + b) * VS > p.y && z0 * VS < p.z + hw && (z0 + b) * VS > p.z - hw) return;
-    const n = this.region(x0, y0, z0, x0 + b - 1, y0 + b - 1, z0 + b - 1, (x, y, z, w) => (!w || pal.mat[w] === M_WATER ? v : undefined));
+    const c = this.cubeAt(h, v); if (!c.ok) return;
+    const { x0, y0, z0, b } = c, water = c.mode === 'water';
+    const n = this.region(x0, y0, z0, x0 + b - 1, y0 + b - 1, z0 + b - 1, water ? (x, y, z, w) => (!w || pal.mat[w] === M_WATER ? v : undefined) : () => v);
     this.commit();
-    if (n) sfx(pal.mat[v] === M_WATER ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
+    if (!water && n) this.build.add(x0, y0, z0, b, v);
+    if (n) sfx(water ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
   }
   // výbuch: koule o poloměru r voxelů; okraj je roztřepený po 4cm blocích (hash buňky), úlomky z náhodného vzorku
   explode(x, y, z, r = 70) {
@@ -241,13 +255,15 @@ export class WorldMode {
     const pl = this.player; if (pl.dead || dmg <= 0) return;
     pl.hp -= dmg; this.hurtT = this.t; this.app.ui.hp && this.app.ui.hp(pl.hp);
     sfx(dmg > 40 ? 'player.hurt.big' : 'player.hurt', null, { vol: 0.7 });
-    if (pl.hp <= 0) { pl.hp = 0; pl.dead = true; this.deathCause = cause; this.deadT = this.t; this.app.ui.death && this.app.ui.death(cause); sfx('player.death', null, { vol: 0.8 }); }
+    if (pl.hp <= 0) { pl.hp = 0; pl.dead = true; this.deathCause = cause; this.deadT = this.t; this.app.ui.death && this.app.ui.death(cause, this.game ? 'Klikni (nebo klepni) pro návrat na stanoviště · −300 bodů' : null); sfx('player.death', null, { vol: 0.8 }); }
   }
-  respawn() {
-    const pl = this.player, W = WORLDS[this.type] || WORLDS.krajina;
-    pl.dead = false; pl.hp = 100; pl.stun = 0; pl.roll = 0; pl.v.set(0, 0, 0);
-    const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3; pl.p.set(sx, heightAt(this.type, this.seed, sx, sz) + 0.3, sz); pl.spawnAt(sx, sz);
-    this.app.ui.death && this.app.ui.death(null); this.app.ui.hp && this.app.ui.hp(100);
+  respawn() { const W = WORLDS[this.type] || WORLDS.krajina; this.respawnAt(W.spawn[0] + 0.3, W.spawn[1] + 0.3); }
+  // oživení na místě (x, z): plné zdraví, žádné odhození, kamera zpět z polohy „ležím na zemi“, bez překryvu smrti
+  respawnAt(x, z) {
+    const pl = this.player;
+    pl.dead = false; pl.hp = 100; pl.stun = 0; pl.roll = 0; pl.eyeDrop = 0; pl.v.set(0, 0, 0); pl.fly = false;
+    pl.p.set(x, heightAt(this.type, this.seed, x, z) + 0.3, z); pl.spawnAt(x, z);
+    this.hurtT = -9; this.app.ui.death && this.app.ui.death(null); this.app.ui.hp && this.app.ui.hp(100);
   }
   // úder do zvířete před kurzorem (má přednost před kopáním)
   hitAnimal() {
@@ -345,8 +361,10 @@ export class WorldMode {
     this.hl.visible = !!h && it.k !== 'model';
     this.ghost.visible = false;
     if (h) {
-      if (it.k === 'block') { const b = this.block, x0 = Math.floor((h.x + h.nx) / b) * b, y0 = Math.floor((h.y + h.ny) / b) * b, z0 = Math.floor((h.z + h.nz) / b) * b; this.hl.scale.setScalar(b); this.hl.position.set((x0 + b / 2) * VS, (y0 + b / 2) * VS, (z0 + b / 2) * VS); }
-      else { this.hl.scale.setScalar(this.brush * 2 + 1); this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS); }
+      if (it.k === 'block') {
+        const c = this.cubeAt(h, it.v), b = c.b; this.hl.scale.setScalar(b); this.hl.position.set((c.x0 + b / 2) * VS, (c.y0 + b / 2) * VS, (c.z0 + b / 2) * VS);
+        this.hl.material.color.setHex(!c.ok ? 0xff4a3a : c.mode === 'stack' ? 0xffffff : c.mode === 'row' ? 0xffe27a : 0x9dff8a); this.hl.material.opacity = 0.9;
+      } else { this.hl.scale.setScalar(this.brush * 2 + 1); this.hl.position.set((h.x + 0.5) * VS, (h.y + 0.5) * VS, (h.z + 0.5) * VS); this.hl.material.color.setHex(0x101010); this.hl.material.opacity = 0.55; }
     }
     if (h && it.k === 'model') {
       const m = LIB.list.find((q) => q.id === it.id);
@@ -356,7 +374,7 @@ export class WorldMode {
         this.ghost.position.set((ox + sx / 2) * VS, (oy + sy / 2) * VS, (oz + sz / 2) * VS);
       }
     }
-    if (pl.dead && !this.game && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) this.respawn();
+    if (pl.dead && this.t - this.deadT > 2 && (IN.clicked[0] || IN.clicked[2] || actHit('jump'))) { if (this.game) this.game.respawn(); else this.respawn(); }
     if (this.game) { this.hl.visible = false; if (locked && !pl.dead) this.game.input(h, dt); else this.game.ringA.visible = this.game.ringB.visible = false; }
     else if (locked && h && !pl.dead) this.sandboxActions(h, it, ui, dt);
     // prostředí
@@ -439,7 +457,7 @@ export class WorldMode {
         else { this.stock[kg]--; this.app.ui.hotbar(); this.blasts.place((h.x + 0.5) * VS, (h.y + 1) * VS, (h.z + 0.5) * VS, kg, TNT[kg].fuse, this.player.yaw); this.app.toast(`TNT ${kg} kg položeno, šňůra hoří ${TNT[kg].fuse} s. Uteč!`); }
       }
       else if (it.k === 'tool' && it.id === 'bomb' && IN.clicked[2]) this.explode(h.x + h.nx, h.y + h.ny, h.z + h.nz, 70);
-      else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = 4; this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
+      else if (it.k === 'tool' && it.id === 'wand' && IN.clicked[2]) { const ob = this.block; this.block = this.blockUnit(); this.place(h, B.lampa); this.block = ob; this.parts.burst((h.x + h.nx + 0.5) * VS, (h.y + h.ny + 0.5) * VS, (h.z + h.nz + 0.5) * VS, 30, 0xffe39a, 2, 1, 0.08, -0.1); sfx('pickup.armor', null, { vol: 0.5 }); }
       else if (it.k === 'model' && IN.clicked[2]) {
         const m = LIB.list.find((q) => q.id === it.id);
         if (m) this.stamp(h, m); else this.app.toast('Ve slotu není model. Otevři inventář (E) a vyber model z Dílny.');
@@ -469,7 +487,7 @@ export class WorldMode {
     const pos = { x: p.x, y: p.y, z: p.z };
     if (e === 'step') sfx(stepName, pos, { vol: under === B.trava || under === B.trava2 || under === B.pisek || under === B.snih ? 0.35 : 0.55, rate: this.player.crouch ? 0.9 : 1 });
     else if (e === 'jump') sfx('jump', pos, { vol: 0.5 });
-    else if (e === 'land') { sfx('land', pos, { vol: Math.min(1, x / 14) }); if (x > 13 && !this.player.inWater) this.hurt((x - 13) * 7, 'pád'); if (x > 9) this.parts.burst(p.x, p.y + 0.05, p.z, 10, under ? hexOf(under) : 0x888888, 2, 0.6, 0.08); }
+    else if (e === 'land') { sfx('land', pos, { vol: Math.min(1, x / 14) }); if (x > 15.5 && !this.player.inWater) this.hurt((x - 15.5) * 7, 'pád'); if (x > 9) this.parts.burst(p.x, p.y + 0.05, p.z, 10, under ? hexOf(under) : 0x888888, 2, 0.6, 0.08); }
     else if (e === 'splash') { sfx('hit.water', pos, { vol: 0.9 }); this.parts.burst(p.x, p.y + 0.5, p.z, 30, 0xbfe4ff, 4, 0.9, 0.08); }
     else if (e === 'swim') sfx('step.wet', pos, { vol: 0.35, rate: 0.7 });
     void m;
@@ -481,7 +499,7 @@ export class WorldMode {
     const edits = [];
     for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
     const p = this.player;
-    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, ops: this.lod.ops, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], stock: this.stock, slots: this.slots, at: Date.now() });
+    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, ops: this.lod.ops, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], stock: this.stock, slots: this.slots, cubes: this.build.save(), at: Date.now() });
   }
   async load() {
     const s = await store.get('worlds', this.id);
@@ -495,10 +513,16 @@ export class WorldMode {
       this.world.edits.set(c.key, c); this.world.chunks.delete(c.key);   // vrátí se při streamování
     }
     this.lod.patchLoad(s.patch, remap);
+    this.build.load(s.cubes, remap);
     if (s.ops) { this.lod.ops = s.ops; for (const o of s.ops) this.lod.markRegen(o); this.stream.dirtySel = true; }
     if (s.player) { const [x, y, z, yaw, pitch, fly] = s.player; this.player.p.set(x, y, z); this.player.yaw = yaw; this.player.pitch = pitch; this.player.fly = !!fly; this.loadedPlayer = true; }
     if (s.t != null) this.sky.t = s.t;
-    if (s.slots) this.slots = s.slots;
+    if (s.slots) {
+      this.slots = s.slots;
+      // od 0.9.0 jsou nálože na „1“: starý uložený svět je tam přesune (ostatní sloty o jeden doprava)
+      const i = this.slots.findIndex((q) => q && q.k === 'tool' && q.id === 'tnt');
+      if (i !== 0) { const t = i > 0 ? this.slots.splice(i, 1)[0] : { k: 'tool', id: 'tnt', kg: 50 }; this.slots.unshift(t); this.slots.length = 9; }
+    }
     if (s.stock) Object.assign(this.stock, s.stock);
     this.app.ui && this.app.ui.hotbar();
   }
@@ -511,7 +535,7 @@ export class WorldMode {
     this.stream.remeshAll(); this.stream.dirtyVis = true;
     FIRE.tex = null; FIRE.ftex = null;    // FireGfx.upload je vytvoří znovu z aktuálního stavu požáru
   }
-  dispose() { this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
+  dispose() { if (this.app.ui && this.app.ui.death) this.app.ui.death(null); this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
   stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

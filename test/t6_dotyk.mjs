@@ -79,7 +79,8 @@ for (const [name, vp, dpr] of DEV) {
   r.turn = +(yaw1 - p0[2]).toFixed(2);
   if (!(r.turn < -0.2)) bad.push(name + ': tažení neotáčí ' + r.turn);
   // pohled dolů a klepnutí → stavba kostky
-  await page.evaluate(() => { const p = window.__vox.app.world.player; p.pitch = -1.0; window.__vox.step(1 / 30, 2); });
+  // od 0.9.0 je na „1“ nálož – kostka (tráva) je ve slotu 2
+  await page.evaluate(() => { const w = window.__vox.app.world, p = w.player; w.sel = 1; p.pitch = -1.0; window.__vox.step(1 / 30, 2); });
   const b0 = await page.evaluate(() => { const w = window.__vox.app.world; return w.world.edits.size; });
   await T(page, 'pointerdown', 'canvas', 7, cx, cy); await T(page, 'pointerup', 'canvas', 7, cx, cy);
   await page.evaluate(() => window.__vox.step(1 / 30, 3));

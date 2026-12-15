@@ -18,8 +18,8 @@ import { MISSIONS, freeMission } from './game/missions.js';
 import { installBench } from './ui/bench.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
-const SETV = 3;   // 3 = 0.8.0: předvolby kvality (stará nastavení detailu a rozmazání se vrátí na předvolbu T460)
-const DEF = { sv: SETV, keys: {}, preset: 't460', dof: false, q: 1.0, minL: 2, range: 600, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
+const SETV = 4;   // 3 = 0.8.0: předvolby kvality; 4 = 0.9.0: nejmenší voxel 2× (T460 8 cm) – detail a předvolba zpět na výchozí
+const DEF = { sv: SETV, keys: {}, preset: 't460', dof: false, q: 1.0, minL: 3, range: 600, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
 class App {
   constructor() {
     this.settings = { ...DEF };
@@ -42,6 +42,8 @@ class App {
     canvas.addEventListener('webglcontextrestored', () => { this.glLost = false; if (this.world && this.world.restoreGL) this.world.restoreGL(); }, false);
     const hc = navigator.hardwareConcurrency || 4;
     this.pool = new Pool(Math.max(1, Math.min(3, hc - 1)));
+    this.pool.onMain = () => setTimeout(() => this.toast('Tady (náhled v okně) nejdou vlákna – svět se staví pomaleji. Stažený soubor nebo artefakt běží plnou rychlostí.', 7), 600);
+    if (this.pool.fallback) this.pool.onMain();
     initInput(canvas);
     this.editor = new Editor(this);
     this.world = null;

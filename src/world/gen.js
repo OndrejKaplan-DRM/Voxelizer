@@ -6,6 +6,8 @@ import { makeNoise, hash3 } from '../core/noise.js';
 import { treePrims, rasterTree, primBox } from './trees.js';
 import { blastInfo, overpressure, rng, rangeAt } from '../fx/blast.js';
 
+// jemná tráva ze stébel 2 × 2 cm (do 0.8.0): vypnutá – na T460 se v 8 cm stejně nevytváří a „rostla“ kolem hráče
+const GRASS_BLADES = false;
 export const WORLDS = {
   krajina: { name: 'Krajina', yMin: -8, yMax: 140, sea: 20.48, spawn: [0, 0] },
   plocha:  { name: 'Plochá stavební plocha', yMin: -4, yMax: 40, sea: -100, spawn: [0, 0] },
@@ -378,7 +380,7 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
       if (v) { data[x + y * CS + z * CS2] = v; filled++; }
     }
     // tráva a květiny jen v nejjemnějších úrovních
-    if (s <= 0.04 && (top === B.trava || top === B.trava2)) {
+    if (GRASS_BLADES && s <= 0.04 && (top === B.trava || top === B.trava2)) {
       // stébla 2 × 2 cm, výška 3–12 cm; v úrovni 4 cm už jen hrubší náznak, dál nic (drobnosti < 10 cm v dálce mizí)
       const r = hash3(Math.floor(wx / 0.02), 7, Math.floor(wz / 0.02), seed);
       if (r < 0.14 && h > sea + 0.6) {

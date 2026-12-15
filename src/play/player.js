@@ -4,8 +4,8 @@ import { PS } from './physics.js';
 import { moveAxis, boxHits, waterAt } from './physics.js';
 
 export const P = {
-  walk: 4.4, run: 7.2, crouch: 1.9, fly: 11, flyRun: 28, swim: 3.2,
-  g: 26, jump: 8.0, accG: 50, accA: 14, fric: 14, hw: 0.29, h: 1.78, hc: 1.38, eye: 1.62, eyeC: 1.22,
+  walk: 4.4, run: 11.0, crouch: 1.9, fly: 11, flyRun: 28, swim: 3.2,
+  g: 26, jump: 11.3, accG: 50, accA: 14, fric: 14, hw: 0.29, h: 1.78, hc: 1.38, eye: 1.62, eyeC: 1.22,
   coyote: 0.1, buffer: 0.12, step: 0.32,
 };
 
@@ -139,7 +139,7 @@ export class Player {
     if (this.dead) { this.eyeDrop = Math.min(this.eyeH - 0.25, (this.eyeDrop || 0) + dt * 3); this.roll += ((0.9) - this.roll) * Math.min(1, dt * 2); } else { this.eyeDrop = 0; this.roll *= Math.exp(-dt * 3); }
     cam.position.set(this.p.x, this.p.y + this.eyeH - (this.camLag || 0) - (this.eyeDrop || 0) + bobY, this.p.z);
     cam.rotation.set(this.pitch, this.yaw, this.roll || 0, 'YXZ');
-    const fov = 72 + (this.running ? 8 : 0) + (this.fly && this.running ? 10 : 0);
+    const fov = 72 + (this.running ? 10 : 0) + (this.fly && this.running ? 10 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix();
   }
   // uvíznutí v hmotě (výbuch, stavba do hráče, chyba): najít nejbližší volné místo – nahoru, pak do stran

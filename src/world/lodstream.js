@@ -202,7 +202,7 @@ export class LodStreamer {
         });
       }
     }
-    pool.pump(6);
+    pool.pump(this.loading ? 14 : 6);   // bez vláken: při načítání víc času na stavbu (obraz stejně čeká)
     tick('mesh');
     // 3) nahrání do mega-bufferu (samotné bufferSubData proběhne při kreslení terénu)
     let n = 0, bytes = 0, changed = false; const tEnd = performance.now() + budget;

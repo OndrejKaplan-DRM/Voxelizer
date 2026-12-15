@@ -80,7 +80,7 @@ export class UI {
     document.body.dataset.mode = m;
   }
   hp(v) { const e = $('#hp'); if (!e) return; e.classList.toggle('show', v < 99.5); e.firstChild.style.width = Math.max(0, v) + '%'; }
-  death(cause) { const e = $('#death'); if (!e) return; e.classList.toggle('show', !!cause); if (cause) $('#deathCause').textContent = 'Příčina: ' + cause; }
+  death(cause, hint) { const e = $('#death'); if (!e) return; e.classList.toggle('show', !!cause); if (cause) { $('#deathCause').textContent = 'Příčina: ' + cause; $('#deathHint').textContent = hint || 'Klikni (nebo klepni) pro návrat na začátek'; } }
   toast(t) {
     const e = h('div', { className: 'toast', textContent: t }); $('#toasts').append(e);
     setTimeout(() => e.classList.add('out'), 2600); setTimeout(() => e.remove(), 3200);
