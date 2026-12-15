@@ -61,7 +61,7 @@ void main(){
 // vítr (m/s) v ~10 m nad zemí; nastavuje Svět, obláčky se mu přizpůsobují postupně (vyšší a starší víc)
 export const WIND = { x: 0, z: 0 };
 let NOISE = null;
-function noiseTex() {
+export function noiseTex() {
   if (NOISE) return NOISE;
   const n = 256, d = new Uint8Array(n * n * 4); let s = 1234567;
   for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) >>> 0; d[i] = s >>> 24; }

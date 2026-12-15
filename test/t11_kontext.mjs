@@ -38,7 +38,7 @@ R.gl = await page.evaluate(() => {
   a.renderOnce(); const t3 = ter(), nDraw = w.terrain.stats.draws;
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   // (a) nad stromy a pohled vzhůru: horní okraj obrazu je jistě obloha
-  const y0 = p.p.y, f0 = p.fly; p.fly = true; p.p.y += 30; p.pitch = 0.6; v.step(1 / 60, 1);
+  const y0 = p.p.y, f0 = p.fly, sd = window.__vox.app.world.sky.u.sunDir.value; p.fly = true; p.p.y += 30; p.pitch = 0.6; p.yaw = Math.atan2(sd.x, sd.z); v.step(1 / 60, 1);   // zády ke slunci
   a.renderOnce(); const pD = P.path, sD = sky();
   P.enabled = true; a.renderOnce(); const pR = P.path, sR = sky();
   P.enabled = e0; P.lowFx = l0; p.p.y = y0; p.fly = f0; p.v.set(0, 0, 0);

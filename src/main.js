@@ -19,7 +19,7 @@ import { installBench } from './ui/bench.js';
 
 THREE.ColorManagement.enabled = false;   // barvy bereme tak, jak jsou zapsané (sRGB); gamu řeší vlastní shadery
 const SETV = 4;   // 3 = 0.8.0: předvolby kvality; 4 = 0.9.0: nejmenší voxel 2× (T460 8 cm) – detail a předvolba zpět na výchozí
-const DEF = { sv: SETV, keys: {}, preset: 't460', dof: false, q: 1.0, minL: 3, range: 600, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
+const DEF = { sv: SETV, keys: {}, preset: 't460', dof: true, q: 1.0, minL: 3, range: 600, scale: 0.85, sens: 1, vol: 0.8, auto: true, touch: 'auto', tsens: 1 };
 class App {
   constructor() {
     this.settings = { ...DEF };

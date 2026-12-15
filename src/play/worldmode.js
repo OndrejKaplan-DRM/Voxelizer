@@ -57,7 +57,8 @@ export class WorldMode {
     this.parts = new Particles(this.scene);
     this.smoke = new Smoke(this.fxScene); this.blasts = new Blasts(this);
     this.terrain = new Terrain(app.renderer);
-    this.post = new Post(this.terrain, this.fxScene); this.post.enabled = !!Q.dof; this.post.lowFx = Q.lowFx !== false;
+    this.post = new Post(this.terrain, this.fxScene); this.post.enabled = !!Q.dof; this.post.lowFx = Q.lowFx !== false; this.post.shafts = Q.shafts || 0;
+    this.post.sunDir = SHARED.sunDir.value; this.post.sunCol = SHARED.sunCol.value; this.focusI = 1 / 20;
     this.post.smokeN = () => this.smoke.n + this.rings.length + (this.fxCount ? this.fxCount() : 0);
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, terrain: this.terrain, worldType: type, seed, q: Q.q, range: Q.range, minL: Q.minL });
     this.player = new Player(this.lod);
@@ -97,7 +98,7 @@ export class WorldMode {
   setQuality(E) {
     const s = this.stream; s.q = E.q; s.minL = E.minL; s.range = E.range; s.dirtySel = true;
     const u = this.blockUnit(); this.block = Math.max(u, Math.round(this.block / u) * u); this.brush = Math.max(u, this.brush);
-    this.post.enabled = !!E.dof; this.post.lowFx = E.lowFx !== false;
+    this.post.enabled = !!E.dof; this.post.lowFx = E.lowFx !== false; this.post.shafts = E.shafts || 0;
   }
 
   // --- úpravy světa ---
@@ -379,6 +380,7 @@ export class WorldMode {
     else if (locked && h && !pl.dead) this.sandboxActions(h, it, ui, dt);
     // prostředí
     this.sky.update(dt, this.camera);
+    this.autofocus(dt);
     SHARED.time.value = this.t;
     SHARED.under.value = pl.headWater ? 1 : 0;
     const far = this.stream.range;
@@ -528,6 +530,21 @@ export class WorldMode {
   }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera, this.stream.drawList); }
+  // automatické ostření: paprsek ze středu obrazu po krocích rostoucích se vzdáleností (první pevný voxel nebo voda),
+  // vyhlazené v dioptriích (jako objektiv: blízko rychle, do dálky klidně); nic = 600 m
+  autofocus(dt) {
+    if (!this.post.enabled) return;
+    const c = this.camera, d = this._fd || (this._fd = new THREE.Vector3()); c.getWorldDirection(d);
+    const o = c.position, L = this.lod; let dist = 600;
+    for (let s = 0.35; s < 600; s += Math.max(0.12, s * 0.035)) {
+      const v = L.sample(Math.floor((o.x + d.x * s) / VS), Math.floor((o.y + d.y * s) / VS), Math.floor((o.z + d.z * s) / VS));
+      if (v > 0) { dist = s; break; }
+    }
+    const a = this.animals.pick ? this.animals.pick(o, d, Math.min(dist, 60)) : null;
+    if (a) dist = Math.min(dist, Math.hypot(a.x - o.x, a.z - o.z));
+    this.focusI += (1 / dist - this.focusI) * (1 - Math.exp(-dt * 4));
+    this.post.focus = 1 / Math.max(1e-3, this.focusI);
+  }
   // po obnovení kontextu WebGL: nový terénní renderer, chunky znovu do mega-bufferu, textury požáru se vytvoří samy
   restoreGL() {
     this.terrain = new Terrain(this.app.renderer); this.post.terrain = this.terrain; this.stream.terrain = this.terrain;
