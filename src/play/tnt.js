@@ -241,36 +241,50 @@ export class Blasts {
     const lobes = []; for (let i = 0; i < 5; i++) lobes.push([1 + Math.floor(R() * 5), (R() - 0.5) * 0.35, R() * 6.28, (R() - 0.5) * 0.3]);
     const tilt = [(R() - 0.5) * 0.18, (R() - 0.5) * 0.18];
     const drift = { x: 0, z: 0 };
+    // oblouk: oblak si razí cestu nahoru a zároveň stranou (náhodný směr), stranový posun se postupně zastaví
+    const arcA = R() * 6.283, arcL = H * (0.12 + R() * 0.14), arc = (t) => arcL * (1 - Math.exp(-t / (tau * 0.8)));
+    const tB = tGlow * 2.0;     // hoření „odpařeného paliva“: koule žhne zhruba dvakrát déle než samotný záblesk TNT
     const lobe = (th, ph) => { let f = 1; for (const [n, a, p0, b] of lobes) f += a * Math.cos(n * th + p0) * Math.cos(ph * (1 + b)); return f; };
-    const radius = (t) => Rf * (1 - Math.exp(-t / tg)) * (t > tGlow ? 1 - 0.12 * Math.min(1, (t - tGlow) / tau) : 1);   // rozepne se, pak se lehce sbalí
-    const rise = (t) => t < tGlow * 0.6 ? 0 : H * (1 - Math.exp(-(t - tGlow * 0.6) / tau));
+    const radius = (t) => 1.12 * Rf * (1 - Math.exp(-t / tg)) * (t > tGlow ? 1 - 0.12 * Math.min(1, (t - tGlow) / tau) : 1);   // rozepne se, pak se lehce sbalí
+    const rise = (t) => t < tGlow * 0.35 ? 0 : H * (1 - Math.exp(-(t - tGlow * 0.35) / tau));
     const ringR = (t) => Rc * (0.5 + 0.9 * (1 - Math.exp(-t / (tau * 1.4)))) + rise(t) * 0.12;
     const morph = (t) => Math.min(1, Math.max(0, (t - tGlow) / (tau * 0.6)));
     this.fx.push({ t: 0, update: (dt) => { const w = Math.min(1, rise(e.t) / 25); drift.x += WIND.x * w * dt; drift.z += WIND.z * w * dt; return e.t < 200; } });
     // poloha obláčku: koule kolem středu, postupně prstenec, který se valí (poloidní úhel u[1] roste)
     const place = (L, i2, dt) => {
       const T = e.t, th = L.u[i2 * 4], fr = L.u[i2 * 4 + 2], m = morph(T);
-      const ph = (L.u[i2 * 4 + 1] += dt * m * 1.1 / (1 + T * 0.04));
-      const hc = rise(T), cx = x + drift.x + tilt[0] * hc, cz = z + drift.z + tilt[1] * hc, cy = y + Math.max(radius(T) * 0.55, hc);
+      // valení prstence: zpočátku prudké, pak se zpomaluje a „utichá“
+      const ph = (L.u[i2 * 4 + 1] += dt * m * (1.7 * Math.exp(-T / (tau * 0.9)) + 0.1));
+      const hc = rise(T), ao = arc(T), cx = x + drift.x + tilt[0] * hc + Math.cos(arcA) * ao, cz = z + drift.z + tilt[1] * hc + Math.sin(arcA) * ao, cy = y + Math.max(radius(T) * 0.55, hc);
       const lb = lobe(th, ph);
       // koule (začátek): směr (th, ph) na kouli; prstenec: hlavní poloměr ringR, vedlejší 0,5·ringR
       const ballR = radius(T) * fr * lb, sx = Math.cos(th) * Math.cos(ph) * ballR, sy = Math.sin(ph) * ballR * 0.9, sz = Math.sin(th) * Math.cos(ph) * ballR;
       const Rt = ringR(T) * lb, rt = Rt * 0.5 * fr, tx = Math.cos(th) * (Rt + Math.cos(ph) * rt), ty = Math.sin(ph) * rt * 0.85, tz = Math.sin(th) * (Rt + Math.cos(ph) * rt);
       L.P[i2 * 3] = cx + sx + (tx - sx) * m; L.P[i2 * 3 + 1] = cy + sy + (ty - sy) * m; L.P[i2 * 3 + 2] = cz + sz + (tz - sz) * m;
     };
-    // žhavé jádro: aditivní, bílé → žluté → oranžové → tmavě rudé
-    const nf = Math.round(110 + k * 18);
-    for (let i = 0; i < nf; i++) {
-      const life = tGlow * (0.55 + R() * 0.65);   // žhavení skončí do ~1,2 tGlow, pak už jen saze
-      const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.28 + R() * 0.22), Rf * 0.05, life, C(1, 0.9, 0.55, 1), C(0.62, 0.13, 0, 0), 0, 0, place);
+    // žhavé jádro: aditivní plameny s kadeřemi (šum zkroucený vírem), bílé → žluté → oranžové → tmavě rudé;
+    // méně, ale větších obláčků než dřív (detail dělá šum, ne počet) – koule je masivnější a levnější na překreslení
+    // ve třech vlnách (0, ¼ a ½ hoření): pozdější plameny se kreslí přes saze → koule hoří „zevnitř“, ne pod černou slupkou
+    const nf = Math.round(70 + k * 10);
+    const core = (wave) => {
+      const life = tB * (0.45 + R() * 0.55) * (1 - wave * 0.25);
+      const j = S.fire.flame(S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.34 + R() * 0.28), Rf * 0.06, life, C(1, 0.8, 0.42, 0.8), C(0.5, 0.07, 0, 0), 0, 0, place), 0.95, 1.6);
       if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = Math.asin(R() * 1.6 - 0.6); S.fire.u[j * 4 + 2] = 0.25 + Math.sqrt(R()) * 0.8; }
+    };
+    for (let i = 0; i < nf; i++) { const w = i < nf * 0.55 ? 0 : i < nf * 0.8 ? 1 : 2; if (!w) core(0); else e.due.push([tB * 0.25 * w * (0.85 + R() * 0.3), () => core(w)]); }
+    // plamenná ohniska: malé, velmi jasné jazyky, které se v kouli míhají, blikají a zhasínají (víc v první půlce hoření)
+    const nfo = Math.round(18 + k * 3.5);
+    for (let i = 0; i < nfo; i++) {
+      const t0 = tB * 0.75 * Math.pow(R(), 1.4), wob = R() * 6.283, wf = 3 + R() * 4;
+      const foc = (L, i2, dt) => { place(L, i2, dt); const T = e.t * wf + wob, A = Rf * 0.07; L.P[i2 * 3] += Math.sin(T) * A; L.P[i2 * 3 + 1] += Math.sin(T * 1.3 + 1) * A; L.P[i2 * 3 + 2] += Math.cos(T * 0.9) * A; L.size[i2] *= 0.985 + 0.03 * Math.sin(T * 2.1); };
+      e.due.push([t0, () => { const j = S.fire.flame(S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.1 + R() * 0.12), Rf * 0.02, 0.35 + R() * 0.65, C(1, 0.98, 0.82, 1), C(1, 0.42, 0.04, 0), 0, 0, foc), 1, 1.2); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = Math.asin(R() * 1.8 - 0.9); S.fire.u[j * 4 + 2] = 0.2 + R() * 0.75; } }]);
     }
     // saze a zplodiny: vznikají v kouli během žhnutí, nejdřív černé, ředěním šednou, oblak drží 40–90 s
     const ns = Math.round(70 + k * 9), life0 = 40 + k * 3.5;
     for (let i = 0; i < ns; i++) {
-      const t0 = tGlow * (0.15 + R() * 0.9);
+      const t0 = tB * (0.25 + R() * 0.75);
       e.due.push([t0, () => {
-        const j = S.smoke.spawn(x, y, z, 0, 0, 0, Rf * (0.3 + R() * 0.25), Rf * 0.012, life0 * (0.6 + R() * 0.6), C(0.06, 0.05, 0.045, 0.92), C(0.36, 0.34, 0.32, 0), 0, 0, place);
+        const j = S.smoke.flame(S.smoke.spawn(x, y, z, 0, 0, 0, Rf * (0.3 + R() * 0.25), Rf * 0.012, life0 * (0.6 + R() * 0.6), C(0.06, 0.05, 0.045, 0.92), C(0.36, 0.34, 0.32, 0), 0, 0, place), 0.5, 1);
         if (j >= 0) { S.smoke.u[j * 4] = R() * 6.283; S.smoke.u[j * 4 + 1] = Math.asin(R() * 1.7 - 0.7); S.smoke.u[j * 4 + 2] = 0.35 + R() * 0.75; S.smoke.wind[j] = 0; }
       }]);
     }
@@ -278,11 +292,11 @@ export class Blasts {
     // s ohněm promíchají v pořadí vzniku – nejdřív pár šmouh, ke konci žhnutí převládnou
     const nsf = Math.round(40 + k * 10);
     for (let i = 0; i < nsf; i++) {
-      const t0 = tGlow * Math.pow(R(), 0.6) * 1.1;
-      e.due.push([t0, () => { const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.22 + R() * 0.2), Rf * 0.03, tGlow * (1.2 + R() * 1.5), C(0.05, 0.04, 0.035, 0.55 + 0.4 * t0 / tGlow), C(0.18, 0.17, 0.16, 0), 0, 0, place); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = Math.asin(R() * 1.6 - 0.6); S.fire.u[j * 4 + 2] = 0.2 + Math.sqrt(R()) * 0.85; } }]);
+      const t0 = tB * (0.22 + 0.7 * Math.pow(R(), 0.7));
+      e.due.push([t0, () => { const j = S.fire.flame(S.fire.spawn(x, y, z, 0, 0, 0, Rf * (0.22 + R() * 0.2), Rf * 0.03, tB * (0.9 + R() * 1.1), C(0.05, 0.04, 0.035, 0.55 + 0.4 * t0 / tGlow), C(0.18, 0.17, 0.16, 0), 0, 0, place), 0.95, 1); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = Math.asin(R() * 1.5 - 0.3); S.fire.u[j * 4 + 2] = 0.62 + R() * 0.4; } }]);
     }
     // dohořívání zplodin (TNT má málo kyslíku, zbytek dohoří se vzduchem): oranžové prosvítání ve stoupajícím valu
-    for (let i = 0; i < Math.round(20 + k * 6); i++) e.due.push([tGlow * (0.6 + R() * 2.5), () => { const j = S.fire.spawn(x, y, z, 0, 0, 0, Rf * 0.25, 0, tGlow * (1 + R() * 1.5) + 0.5, C(1, 0.45, 0.08, 0.7), C(0.3, 0.05, 0, 0), 0, 0, place); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = R() * 6.283; S.fire.u[j * 4 + 2] = 0.3 + R() * 0.4; } }]);
+    for (let i = 0; i < Math.round(16 + k * 5); i++) e.due.push([tGlow * (0.5 + R() * 2.8), () => { const j = S.fire.flame(S.fire.spawn(x, y, z, 0, 0, 0, Rf * 0.25, 0, tGlow * (1 + R() * 1.5) + 0.5, C(1, 0.45, 0.08, 0.7), C(0.3, 0.05, 0, 0), 0, 0, place), 0.85, 1.4); if (j >= 0) { S.fire.u[j * 4] = R() * 6.283; S.fire.u[j * 4 + 1] = R() * 6.283; S.fire.u[j * 4 + 2] = 0.3 + R() * 0.4; } }]);
     // výhozový kužel prachu z kráteru
     for (let i = 0; i < 40 + k * 6; i++) { const a = R() * 6.283, u = 0.55 + R() * 0.45, sp = (12 + R() * 22) * Math.sqrt(k) * 0.6; S.smoke.spawn(x + (R() - 0.5) * I.crater.R, y, z + (R() - 0.5) * I.crater.R, Math.cos(a) * sp * (1 - u), sp * u, Math.sin(a) * sp * (1 - u), I.crater.R * (0.3 + R() * 0.3), I.crater.R * 0.25, 8 + R() * 10, e.dust0, e.dust1, 1.1, -0.4); }
     // sloupec: prach vtažený pod oblak (od ~100 kg), nepravidelně se kroutí a zaostává za čepicí
