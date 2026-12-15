@@ -7,7 +7,7 @@ import { hash3 } from '../core/noise.js';
 const hash01 = (x, y, z) => hash3(x, y, z, 99);
 import { LodWorld } from '../core/lodworld.js';
 import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
-import { WORLDS, heightAt, genChunk } from '../world/gen.js';
+import { WORLDS, heightAt, genChunk, dryNear } from '../world/gen.js';
 import { LodStreamer } from '../world/lodstream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
 import { Sky } from '../render/sky.js';
@@ -25,6 +25,7 @@ import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
 import { Player } from './player.js';
 import { Builder } from './build.js';
+import { WaterFlow } from './water.js';
 import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
 import { sfx, ambience, setListener } from '../audio/audio.js';
@@ -49,7 +50,7 @@ export class WorldMode {
     this.fxScene = new THREE.Scene();      // kouř, oheň, prstence: kreslí se po vodě (s efekty v ½ rozlišení)
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, Q.range * 1.3);
     this.lod = new LodWorld({ yMin: W.yMin, yMax: W.yMax, below: B.tmavykamen });
-    this.build = new Builder(this);
+    this.build = new Builder(this); this.water = new WaterFlow(this);
     this.world = this.lod.L0;
     this.lod.gen = (L, cx, cy, cz) => genChunk(type, seed, L, cx, cy, cz, this.lod.opsFor({ L, cx, cy, cz }));
     this.matO = makeVoxMaterial(false); this.matT = makeVoxMaterial(true);
@@ -65,7 +66,7 @@ export class WorldMode {
     this.animals = new Animals(this);
     this.debris = new Debris(this.scene, (x, z, y) => this.animals.groundAt(x, z, y));
     this.windA = hash01(seed, 3, 7) * Math.PI * 2; this.windS = 1 + hash01(seed, 5, 1) * 4;
-    const sx = W.spawn[0] + 0.3, sz = W.spawn[1] + 0.3;
+    const [sx, sz] = dryNear(type, seed, W.spawn[0] + 0.3, W.spawn[1] + 0.3);
     this.player.p.set(sx, heightAt(type, seed, sx, sz) + 0.3, sz);
     this.block = 2 * this.blockUnit(); this.brush = Math.round(this.block * 0.8);   // hrana stavební kostky a poloměr štětce (voxely = cm)
     this.spawned = false;
@@ -88,7 +89,7 @@ export class WorldMode {
     this.lights = []; this.touched = new Set();
     setListener(() => ({ pos: this.camera.position, right: new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion) }));
     if (mission) {      // Ohnivá linie: bez načítání uloženého světa, hráč na startu mise
-      const x = mission.cx + mission.spawn[0], z = mission.cz + mission.spawn[1];
+      const [x, z] = dryNear(type, seed, mission.cx + mission.spawn[0], mission.cz + mission.spawn[1]);
       this.player.p.set(x, heightAt(type, seed, x, z) + 0.3, z); this.player.yaw = Math.atan2(-(mission.ignite[0][0] - mission.spawn[0]), -(mission.ignite[0][1] - mission.spawn[1]));
       this.game = new Game(this, mission);
     } else this.load();
@@ -167,6 +168,7 @@ export class WorldMode {
       if (w === B.tmavykamen && y < floorV) return; return 0;
     });
     this.commit();
+    if (n) this.water.wakeBox(h.x - r, h.y - r, h.z - r, h.x + r, h.y + r, h.z + r);   // voda vedle vykopané díry do ní vteče
     if (!n) return;
     const c = (h.x + 0.5) * VS, cy = (h.y + 0.5) * VS, cz = (h.z + 0.5) * VS;
     this.parts.burst(c, cy, cz, 8 + Math.min(30, n >> 9), hexOf(v), 2.2, 0.6, Math.max(0.01, r * VS * 0.25));
@@ -190,6 +192,7 @@ export class WorldMode {
     const n = this.region(x0, y0, z0, x0 + b - 1, y0 + b - 1, z0 + b - 1, water ? (x, y, z, w) => (!w || pal.mat[w] === M_WATER ? v : undefined) : () => v);
     this.commit();
     if (!water && n) this.build.add(x0, y0, z0, b, v);
+    if (water && n) this.water.placed(x0, y0, z0, x0 + b - 1, y0 + b - 1, z0 + b - 1);   // položená voda teče
     if (n) sfx(water ? 'hit.water' : 'crate.hit', { x: x0 * VS, y: y0 * VS, z: z0 * VS }, { vol: 0.45, rate: 1.3 });
   }
   // výbuch: koule o poloměru r voxelů; okraj je roztřepený po 4cm blocích (hash buňky), úlomky z náhodného vzorku
@@ -258,7 +261,7 @@ export class WorldMode {
     sfx(dmg > 40 ? 'player.hurt.big' : 'player.hurt', null, { vol: 0.7 });
     if (pl.hp <= 0) { pl.hp = 0; pl.dead = true; this.deathCause = cause; this.deadT = this.t; this.app.ui.death && this.app.ui.death(cause, this.game ? 'Klikni (nebo klepni) pro návrat na stanoviště · −300 bodů' : null); sfx('player.death', null, { vol: 0.8 }); }
   }
-  respawn() { const W = WORLDS[this.type] || WORLDS.krajina; this.respawnAt(W.spawn[0] + 0.3, W.spawn[1] + 0.3); }
+  respawn() { const W = WORLDS[this.type] || WORLDS.krajina; const [x, z] = dryNear(this.type, this.seed, W.spawn[0] + 0.3, W.spawn[1] + 0.3); this.respawnAt(x, z); }
   // oživení na místě (x, z): plné zdraví, žádné odhození, kamera zpět z polohy „ležím na zemi“, bez překryvu smrti
   respawnAt(x, z) {
     const pl = this.player;
@@ -381,6 +384,7 @@ export class WorldMode {
     // prostředí
     this.sky.update(dt, this.camera);
     this.autofocus(dt);
+    if (!this.game) this.water.update(dt);
     SHARED.time.value = this.t;
     SHARED.under.value = pl.headWater ? 1 : 0;
     const far = this.stream.range;

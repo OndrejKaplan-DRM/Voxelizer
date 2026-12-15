@@ -152,6 +152,14 @@ void main(){
     lit = mix(deep, refl, 0.15 + 0.7 * fres) + sunCol * spec * 1.2;
     if (uFireOn > 0.5) { vec2 fu = (vW.xz - uFireBox.xy) * uFireBox.zw; lit += vec3(1.0, 0.4, 0.1) * textureLod(uFire, fu, 4.0).r * (0.6 + 1.5 * night) * (0.3 + fres); }
     a = 0.82 + 0.16 * fres;
+    // svislá stěna vody = schod hladiny (kaskáda řeky, přetékající voda): padající pruhy a pěna, voda teče dolů
+    if (abs(vN.y) < 0.5) {
+      vec2 sp = vec2(dot(vW.xz, vN.zx * vec2(1.0, -1.0)), vW.y);
+      float st = h3(vec3(floor(sp.x * 6.0), 1.0, 3.0));
+      float fall = fract(sp.y * 1.8 + time * (1.6 + st * 1.4) + st * 7.0);
+      float foam = smoothstep(0.6, 1.0, fall) * (0.55 + 0.45 * st);
+      lit = mix(lit, vec3(0.75, 0.85, 0.9) * (0.45 + 0.55 * (1.0 - night)), 0.35 + 0.45 * foam); a = 0.9;
+    }
   } else if (vMat > 2.5 && vMat < 3.5) { a = 0.45; lit += skyCol * 0.15; }
   float f = smoothstep(fogNear, fogFar, vDist);
   vec3 fc = fogCol;

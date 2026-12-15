@@ -4,6 +4,7 @@ import { CS, CS2, CS3, lvlSize } from '../core/const.js';
 import { B } from '../core/palette.js';
 import { makeNoise, hash3 } from '../core/noise.js';
 import { treePrims, rasterTree, primBox } from './trees.js';
+import { river, carve, riverLevel, strata, rockTown, featureCell, FEAT_CELL } from './nature.js';
 import { blastInfo, overpressure, rng, rangeAt } from '../fx/blast.js';
 
 // jemná tráva ze stébel 2 × 2 cm (do 0.8.0): vypnutá – na T460 se v 8 cm stejně nevytváří a „rostla“ kolem hráče
@@ -16,7 +17,7 @@ export const WORLDS = {
 const cache = new Map();
 function ctx(seed) {
   let c = cache.get(seed);
-  if (!c) { c = { a: makeNoise(seed), b: makeNoise(seed * 7 + 13), c: makeNoise(seed * 31 + 5), d: makeNoise(seed * 3 + 101) }; cache.set(seed, c); }
+  if (!c) { c = { a: makeNoise(seed), b: makeNoise(seed * 7 + 13), c: makeNoise(seed * 31 + 5), d: makeNoise(seed * 3 + 101), e: makeNoise(seed * 11 + 7), f: makeNoise(seed * 17 + 3) }; cache.set(seed, c); }
   return c;
 }
 
@@ -30,7 +31,36 @@ export function heightAt(world, seed, x, z, fine = true) {
   const mount = Math.max(0, cont + 0.15) * rr * rr * 57;
   let h = 21 + cont * 15 + hills * 8 + mount;
   if (fine) h += N.d.n2(x / 3.1, z / 3.1) * 0.12 + N.d.n2(x / 0.9 + 40, z / 0.9) * 0.035;
+  h = carve(h, river(N, x, z, cont));                    // řeka: koryto v rovině, kaňon v horách
   return Math.max(1.5, Math.min(115, h));
+}
+// nejbližší suché místo (spirála po 3 m do 90 m): start hráče nesmí padnout do řeky
+export function dryNear(world, seed, x, z) {
+  for (let r = 0; r < 90; r += 3) for (let a = 0, n = Math.max(1, Math.round(r * 2)); a < n; a++) {
+    const q = a / n * Math.PI * 2, px = x + Math.cos(q) * r, pz = z + Math.sin(q) * r;
+    if (heightAt(world, seed, px, pz) > waterAt(world, seed, px, pz) + 0.4) return [px, pz];
+  }
+  return [x, z];
+}
+// hladina vody v bodě: moře nebo řeka (dno + 1,15 m)
+export function waterAt(world, seed, x, z) {
+  const W = WORLDS[world] || WORLDS.krajina; if (world === 'plocha') return W.sea;
+  const N = ctx(seed), cont = N.a.fbm2(x / 900, z / 900, 3);
+  return Math.max(W.sea, riverLevel(river(N, x, z, cont)));
+}
+// prostředí bodu pro výběr přírodního objektu (výška, sklon, les, vlhkost, skalní město, břeh, hloubka vody)
+const ENVS = new Map();
+function envFn(world, seed) {
+  const k = world + seed; let f = ENVS.get(k); if (f) return f;
+  const W = WORLDS[world] || WORLDS.krajina, sea = W.sea, N = ctx(seed);
+  f = (x, z) => {
+    if (world === 'plocha') return null;
+    const h = heightAt(world, seed, x, z, true), wl = waterAt(world, seed, x, z);
+    if (wl - h > 0.05) return { h, sea: wl, water: wl - h };
+    const slope = Math.abs(heightAt(world, seed, x + 1, z, false) - h) + Math.abs(heightAt(world, seed, x, z + 1, false) - h);
+    return { h, sea: wl, slope, forest: N.b.fbm2(x / 130, z / 130, 2), m: moist(seed, x, z), town: rockTown(N, x, z) && h > sea + 3 && h < 58, shore: h < wl + 0.7 && (wl > sea + 0.01 || h < sea + 0.9) ? 1 : 0 };
+  };
+  ENVS.set(k, f); return f;
 }
 function moist(seed, x, z) { return ctx(seed).c.fbm2(x / 450 + 50, z / 450 - 50, 2); }
 
@@ -215,10 +245,14 @@ function column(world, seed, L, cx, cz) {
   let C = COLS.get(key);
   if (C) { COLS.delete(key); COLS.set(key, C); return C; }
   const W = WORLDS[world] || WORLDS.krajina, s = lvlSize(L), size = CS * s, ox = cx * size, oz = cz * size, fine = s <= 0.08, sea = W.sea;
-  const H = new Float32Array(CS2), top = new Uint16Array(CS2), sub = new Uint16Array(CS2);
-  let hmax = -1e9, hmin = 1e9;
+  const H = new Float32Array(CS2), top = new Uint16Array(CS2), sub = new Uint16Array(CS2), WL = new Float32Array(CS2), TOWN = new Uint8Array(CS2);
+  let hmax = -1e9, hmin = 1e9, wlmax = sea;
+  const NN = ctx(seed);
   for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
-    const h = heightAt(world, seed, ox + (x + 0.5) * s, oz + (z + 0.5) * s, fine); H[x + z * CS] = h; if (h > hmax) hmax = h; if (h < hmin) hmin = h;
+    const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s;
+    const h = heightAt(world, seed, wx, wz, fine); H[x + z * CS] = h; if (h > hmax) hmax = h; if (h < hmin) hmin = h;
+    const wl = world === 'plocha' ? sea : waterAt(world, seed, wx, wz); WL[x + z * CS] = wl; if (wl > wlmax) wlmax = wl;
+    if (world !== 'plocha') TOWN[x + z * CS] = rockTown(NN, wx, wz) ? 1 : 0;
   }
   if (world === 'plocha') { top.fill(B.trava); sub.fill(B.hlina); }
   else {
@@ -242,15 +276,17 @@ function column(world, seed, L, cx, cz) {
     for (let j = 0; j < nm; j++) for (let i = 0; i < nm; i++) M[i + j * nm] = moist(seed, ox + i * gm, oz + j * gm);
     for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
       const h = H[x + z * CS], slope = slopeAt(x, z), m = lerp2(M, nm, ((x + 0.5) * s) / gm, ((z + 0.5) * s) / gm);
-      let t, u;
-      if (h <= sea + 0.6) { t = B.pisek; u = B.pisek; }
+      let t, u; const wl = WL[x + z * CS];
+      if (wl > sea && h < wl - 0.05) { t = hash3(x + cx * CS, 3, z + cz * CS, seed) < 0.6 ? B.obla : B.pisek; u = B.pisek; }    // dno řeky: štěrk a písek
+      else if (wl > sea && h < wl + 0.5) { t = B.pisek; u = B.hlina; }                                                          // písčitý břeh
+      else if (h <= sea + 0.6) { t = B.pisek; u = B.pisek; }
       else if (h > 76) { t = B.snih; u = B.kamen; }
-      else if (slope > 1.1 || h > 62) { t = B.kamen; u = B.kamen; }
+      else if (slope > 1.1 || h > 62) { const wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s; t = strata(NN, wx, h, wz, TOWN[x + z * CS]); u = t; }   // srázy v pásech hornin (vrstevnice)
       else { t = m > 0.25 ? B.trava2 : B.trava; u = B.hlina; }
       top[x + z * CS] = t; sub[x + z * CS] = u;
     }
   }
-  C = { H, top, sub, hmin, hmax };
+  C = { H, top, sub, hmin, hmax, WL, TOWN, wlmax };
   COLS.set(key, C); if (COLS.size > COLMAX) COLS.delete(COLS.keys().next().value);
   return C;
 }
@@ -269,15 +305,15 @@ function treeCell(world, seed, gx, gz, sea) {
   if (r <= dens) {
     const tx = (gx + hash3(gx, 1, gz, seed)) * CELL, tz = (gz + hash3(gx, 2, gz, seed)) * CELL;
     const h = heightAt(world, seed, tx, tz, true);
-    if (!(h <= sea + 0.6 || h > 70)) {
+    if (!(h <= sea + 0.6 || h > 70 || h < waterAt(world, seed, tx, tz) + 0.3)) {
       const slope = (Math.abs(heightAt(world, seed, tx + 1, tz, false) - h) + Math.abs(heightAt(world, seed, tx, tz + 1, false) - h));
       if (slope <= 1.3) {
         const m = moist(seed, tx, tz), sp0 = hash3(gx, 4, gz, seed);
         let sp;
         if (h > 52) sp = sp0 < 0.7 ? 'smrk' : 'borovice';
         else if (m < -0.25) sp = sp0 < 0.08 ? 'baobab' : (sp0 < 0.5 ? 'ker' : 'borovice');
-        else if (forest > 0.3) sp = sp0 < 0.45 ? 'buk' : (sp0 < 0.8 ? 'dub' : 'smrk');
-        else sp = sp0 < 0.25 ? 'dub' : sp0 < 0.45 ? 'jablon' : sp0 < 0.65 ? 'topol' : sp0 < 0.85 ? 'ker' : 'buk';
+        else if (forest > 0.3) sp = sp0 < 0.4 ? 'buk' : sp0 < 0.7 ? 'dub' : sp0 < 0.8 ? 'briza' : 'smrk';
+        else sp = sp0 < 0.2 ? 'dub' : sp0 < 0.35 ? 'jablon' : sp0 < 0.5 ? 'topol' : sp0 < 0.65 ? 'briza' : sp0 < 0.85 ? 'ker' : 'buk';
         const tseed = ((gx * 73856093) ^ (gz * 19349663) ^ seed) >>> 0;
         T = { tx, tz, h, sp, tseed, T: treePrims(tx, h - 0.05, tz, sp, tseed, 0.35) };
       }
@@ -313,8 +349,17 @@ export function fuelMap(world, seed, x0, z0, n, cell = 1) {
     let f = 1;
     if (world === 'plocha') f = 1;
     else if (h <= sea + 0.6) f = 0;
+    else if (h < waterAt(world, seed, x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell) + 0.05) f = 0;
     else if (h > 76 || h > 62 || slope > 1.1) f = 0;
     fuel[c] = f;
+  }
+  if (world !== 'plocha') {
+    const env = envFn(world, seed), SH = { liska: 3, sipek: 3, jalovec: 3, boruvci: 3, kapradi: 3, levandule: 1, kopretiny: 1, maky: 1 }, ROCK = { balvan: 1, skalisko: 1, vez: 1, brana: 1, mech: 1 };
+    for (let gz = Math.floor(z0 / FEAT_CELL); gz <= Math.floor((z0 + n * cell) / FEAT_CELL); gz++) for (let gx = Math.floor(x0 / FEAT_CELL); gx <= Math.floor((x0 + n * cell) / FEAT_CELL); gx++) {
+      const F = featureCell(seed, gx, gz, env); if (!F) continue;
+      const c = Math.floor((F.x - x0) / cell) + Math.floor((F.z - z0) / cell) * n; if (c < 0 || c >= N) continue;
+      if (SH[F.kind] && fuel[c]) fuel[c] = SH[F.kind]; else if (ROCK[F.kind]) fuel[c] = 0;
+    }
   }
   const trees = [];
   for (const t of treesIn(world, seed, x0, z0, x0 + n * cell, z0 + n * cell)) {
@@ -347,8 +392,8 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
   const ox = cx * size, oy = cy * size, oz = cz * size;
   const N = ctx(seed), sea = W.sea;
   const COL = column(world, seed, L, cx, cz), H = COL.H, hmax = COL.hmax, hmin = COL.hmin;
-  const treeTop = hmax + 16;
-  if (oy > treeTop && oy > sea) return { uni: 0 };
+  const treeTop = hmax + 16, wlmax = COL.wlmax;
+  if (oy > treeTop && oy > wlmax) return { uni: 0 };
   // celý pod povrchem a bez jeskyní → jednolitý kámen
   const caves = world !== 'plocha' && s <= 0.33;
   if (oy + size < hmin - 1.2 && !caves) return { uni: oy + size < 2 ? B.tmavykamen : B.kamen };
@@ -360,17 +405,18 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
     const h = H[x + z * CS], wx = ox + (x + 0.5) * s, wz = oz + (z + 0.5) * s;
     const top = COL.top[x + z * CS], sub = COL.sub[x + z * CS];
     const vtop = Math.round(h / s) - 1;                   // nejvyšší plný voxel (střed pod povrchem) → stejná výška ve všech úrovních
-    const ys = Math.max(0, Math.floor((Math.max(h, sea) - oy) / s));
+    const wl = COL.WL[x + z * CS], town = COL.TOWN[x + z * CS];
+    const ys = Math.max(0, Math.floor((Math.max(h, wl) - oy) / s));
     const y1 = Math.min(CS - 1, ys);
     for (let y = 0; y <= y1; y++) {
       const vy = Math.round(oy / s) + y, wy = (vy + 0.5) * s;
       let v;
-      if (vy > vtop) v = wy <= sea ? B.voda : 0;
+      if (vy > vtop) v = wy <= wl ? B.voda : 0;
       else if (wy > h - grassT) v = top;
       else if (wy > h - dirtT) v = sub;
       else if (wy < 2) v = B.tmavykamen;
       else {
-        v = B.kamen;
+        v = world === 'plocha' ? B.kamen : strata(N, wx, wy, wz, town);
         if (caves && wy < h - 3) {
           const c = caveAt(x, y, z);
           if (c > 0.62) v = 0;
@@ -413,6 +459,18 @@ function genBase(world, seed, L, cx, cy, cz, ops) {
       if (ops && ops.length) { T = cloneTree(T); if (!blastTree(T, ops, tx, h - 0.05, tz, tseed, sea)) continue; }
       if (s >= 2.5 && T.H < 10) continue;   // v dálce drobné stromy nekreslit
       rasterTree(T, s, vx0, vy0, vz0, vx0 + CS, vy0 + CS, vz0 + CS, put, tseed);
+    }
+    // přírodní objekty (0.9.0): buňky 2,2 m; v hrubých úrovních jen velké (skály, věže, vrby); rozmetané výbuchem chybí
+    if (s <= 1.28) {
+      const FM = 7, env = envFn(world, seed);
+      const f0x = Math.floor((ox - FM) / FEAT_CELL), f1x = Math.floor((ox + size + FM) / FEAT_CELL);
+      const f0z = Math.floor((oz - FM) / FEAT_CELL), f1z = Math.floor((oz + size + FM) / FEAT_CELL);
+      for (let gz = f0z; gz <= f1z; gz++) for (let gx = f0x; gx <= f1x; gx++) {
+        const F = featureCell(seed, gx, gz, env); if (!F || s > F.maxS) continue;
+        const b = F.box; if (b[4] < oy || b[1] > oy + size) continue;
+        if (ops && ops.length && ops.some((o) => { const I = opInfo(o); return Math.hypot(o.x - F.x, o.z - F.z) < Math.max(I.terr, I.rTree * 0.6); })) continue;
+        rasterTree(F, s, vx0, vy0, vz0, vx0 + CS, vy0 + CS, vz0 + CS, put, ((gx * 31 + gz * 17) ^ seed) >>> 0);
+      }
     }
   }
   if (!filled) return { uni: 0 };

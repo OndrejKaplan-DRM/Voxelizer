@@ -12,7 +12,7 @@ import { BOOST } from '../play/tnt.js';
 import { WIND } from '../render/smoke.js';
 import { SHARED } from '../render/voxmat.js';
 import { VS } from '../core/const.js';
-import { heightAt, WORLDS } from '../world/gen.js';
+import { heightAt, waterAt, WORLDS } from '../world/gen.js';
 const SEA = WORLDS.krajina.sea;
 import { IN } from '../ui/input.js';
 import { act, actHit } from '../ui/keymap.js';
@@ -188,7 +188,7 @@ export class Game {
     let best = C[0], bs = -1e9;
     C.forEach(([x, z], i) => {
       const c = f.idx(x, z); if (c < 0) return;
-      const y = heightAt(wm.type, wm.seed, x, z); if (y < SEA + 0.3) return;
+      const y = heightAt(wm.type, wm.seed, x, z); if (y < Math.max(SEA, waterAt(wm.type, wm.seed, x, z)) + 0.3) return;
       const s = -f.heatAt(x, z, 12) * 10 - (f.state[c] === S_BURN ? 20 : 0) + (f.state[c] === S_BURNT || !f.fuel[c] ? 3 : 0) + (i === 0 ? 2 : 0);
       if (s > bs) { bs = s; best = [x, z]; }
     });

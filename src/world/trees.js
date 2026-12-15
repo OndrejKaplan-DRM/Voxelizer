@@ -12,6 +12,7 @@ export const SPECIES = {
   borovice: { trunk: [8, 11], r: 0.2, crown: [1.8, 2.4], shape: 'pine', leaf: 'jehlici', wood: 'pisek_r' },
   baobab: { trunk: [5, 6.5], r: 1.1, crown: [3.0, 4.0], shape: 'flat', leaf: 'listi_s', wood: 'sedlo' },
   ker:    { trunk: [0.3, 0.6], r: 0.08, crown: [0.6, 1.0], shape: 'blob', leaf: 'listi', wood: 'kmen' },
+  briza:  { trunk: [7, 10], r: 0.15, crown: [1.6, 2.2], shape: 'tall', leaf: 'listi_b', wood: 'briza' },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -67,6 +68,7 @@ export function primBox(P) {
     if (p.t === 0) { const r = Math.max(p.r0, p.r1); a = [Math.min(p.ax, p.bx) - r, Math.min(p.ay, p.by) - r, Math.min(p.az, p.bz) - r]; b = [Math.max(p.ax, p.bx) + r, Math.max(p.ay, p.by) + r, Math.max(p.az, p.bz) + r]; }
     else if (p.t === 1) { a = [p.x - p.r, p.y - p.r, p.z - p.r]; b = [p.x + p.r, p.y + p.r, p.z + p.r]; }
     else if (p.t === 2) { a = [p.x - p.r, p.y, p.z - p.r]; b = [p.x + p.r, p.y + p.h, p.z + p.r]; }
+    else if (p.t === 4) { a = [p.x - p.rx, p.y - p.ry, p.z - p.rz]; b = [p.x + p.rx, p.y + p.ry, p.z + p.rz]; }
     else { a = [p.x - p.r, p.y - p.h, p.z - p.r]; b = [p.x + p.r, p.y + p.h, p.z + p.r]; }
     x1 = Math.min(x1, a[0]); y1 = Math.min(y1, a[1]); z1 = Math.min(z1, a[2]); x2 = Math.max(x2, b[0]); y2 = Math.max(y2, b[1]); z2 = Math.max(z2, b[2]);
   }
@@ -100,6 +102,12 @@ export function rasterTree(T, s, vx0, vy0, vz0, vx1, vy1, vz1, put, seed = 0) {
         const t = (y - p.y) / p.h; if (t < 0 || t > 1) continue;
         const r = p.r * (1 - t) + hs, dx = x - p.x, dz = z - p.z;
         if (dx * dx + dz * dz <= r * r && hash3(Math.floor(x / clump), Math.floor(y / clump), Math.floor(z / clump), seed + 1) > 0.08) hit = p.v;
+      } else if (p.t === 4) {
+        // skála: superelipsoid (p > 2 = plošší stěny) se zubatým povrchem po buňkách 12 cm; mech na vršku
+        const ax = Math.abs(x - p.x) / p.rx, ay = Math.abs(y - p.y) / p.ry, az = Math.abs(z - p.z) / p.rz;
+        const f = Math.pow(ax, p.p) + Math.pow(ay, p.p) + Math.pow(az, p.p);
+        const j = 1 - 0.22 * hash3(Math.floor(x / 0.12), Math.floor(y / 0.12), Math.floor(z / 0.12), seed + 3);
+        if (f <= j) { hit = p.moss && y > p.y + p.ry * 0.45 && hash3(Math.floor(x / 0.2), 9, Math.floor(z / 0.2), seed) < p.moss ? B.mech : p.v; onlyAir = false; }
       } else {
         const dx = x - p.x, dz = z - p.z, dy = Math.abs(y - p.y);
         if (dy <= p.h && dx * dx + dz * dz <= p.r * p.r * (1 - dy / (p.h * 1.5))) hit = p.v;

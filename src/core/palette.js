@@ -57,6 +57,12 @@ put('listi_p', 0xd98c2b, M_LEAVES);
 put('listi_s', 0x8dbf4a, M_LEAVES);
 put('spalenina', 0x3b2a1f, M_SOLID);   // ohořelá zem po výbuchu
 put('popel', 0x77726b, M_SOLID);       // popel a saze na povrchu
+// 0.9.0: příroda (jen na konec bloku – indexy výše se nesmí posunout)
+put('zula', 0x9a958f, M_SOLID); put('piskovec', 0xcfae7f, M_SOLID); put('piskovec2', 0xa9784f, M_SOLID); put('briza', 0xe9e6dc, M_SOLID);
+put('muchomurka', 0xd9312b, M_SOLID); put('houba_b', 0xf1ece0, M_SOLID); put('slunecnice', 0xf5c518, M_SOLID); put('semena', 0x5a3b1a, M_SOLID);
+put('kopretina', 0xf7f7f2, M_SOLID); put('leknin', 0x3f8a3a, M_SOLID); put('rakos', 0xb9a66a, M_SOLID); put('boruvky', 0x3a4f8c, M_SOLID);
+put('kapradi', 0x4f8f3c, M_LEAVES); put('obla', 0x8f8c86, M_SOLID); put('vrba', 0x9fb86a, M_LEAVES); put('levandule', 0x8f72c8, M_SOLID);
+put('mak', 0xd8251f, M_SOLID); put('mech', 0x5b7d34, M_SOLID); put('listi_b', 0xa9c95a, M_LEAVES);
 export const N_BUILTIN = pal.n;
 
 // --- 216 barev editoru (6×6×6) + 24 šedí ---
