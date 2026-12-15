@@ -10,7 +10,7 @@ import { B } from '../core/palette.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export class WaterFlow {
-  constructor(wm) { this.wm = wm; this.q = []; this.inq = new Set(); this.lvl = new Map(); this.t = 0; this.cells = 0; this.moves = 0; this.MAXC = 6000; }
+  constructor(wm) { this.wm = wm; this.q = []; this.inq = new Set(); this.lvl = new Map(); this.done = new Set(); this.t = 0; this.cells = 0; this.moves = 0; this.MAXC = 6000; }
   get u() { return this.wm.blockUnit(); }
   key(x, y, z) { return x + ',' + y + ',' + z; }
   // hodnota buňky (střed buňky ve voxelech L0): 0 prázdno, voda, jinak pevné; −1 nenačteno
@@ -37,7 +37,7 @@ export class WaterFlow {
   put(x, y, z, L) {
     const u = this.u, w = this.wm;
     w.region(x * u, y * u, z * u, x * u + u - 1, y * u + u - 1, z * u + u - 1, (X, Y, Z, v) => (!v ? B.voda : undefined));
-    this.lvl.set(this.key(x, y, z), L); this.cells++; this.moves++; this.wake(x, y, z);
+    const k = this.key(x, y, z); this.lvl.set(k, L); this.done.delete(k); this.cells++; this.moves++; this.wake(x, y, z);
   }
   level(x, y, z) { const L = this.lvl.get(this.key(x, y, z)); return L == null ? 8 : L; }   // nezaznamenaná voda = zdroj (moře, řeka, položená)
   // spád u souseda: kolik buněk pod ním je prázdno (0 = rovina)
@@ -46,19 +46,19 @@ export class WaterFlow {
     this.t += dt; if (this.t < 0.08 || !this.q.length) return; this.t = 0;
     let budget = 48, n = this.q.length;
     while (n-- > 0 && budget > 0 && this.q.length) {
-      const [x, y, z] = this.q.shift(); this.inq.delete(this.key(x, y, z));
-      if (!this.wet(this.at(x, y, z))) continue;
+      const [x, y, z] = this.q.shift(), k = this.key(x, y, z); this.inq.delete(k);
+      if (this.done.has(k) || !this.wet(this.at(x, y, z))) continue;      // každá buňka vytéká jen jednou → potok, ne rozlitá plachta
       if (this.cells >= this.MAXC) { this.q.length = 0; this.inq.clear(); break; }
       const L = this.level(x, y, z);
       const below = this.at(x, y - 1, z);
-      if (below === 0) { this.put(x, y - 1, z, L); budget--; continue; }          // padá (síla zůstává)
+      if (below === 0) { this.done.add(k); this.put(x, y - 1, z, L); budget--; continue; }          // padá (síla zůstává)
       if (below < 0) continue;                                                     // nenačteno: počkat
       // spád v okolí → téct jen tam (po svahu dolů, plnou silou)
       let best = null, bd = 0;
       for (const [a, c] of DIRS) { if (this.at(x + a, y, z + c) !== 0) continue; const d = this.drop(x + a, y, z + c); if (d > bd) { bd = d; best = [x + a, z + c]; } }
-      if (best) { this.put(best[0], y, best[1], L); budget--; continue; }
+      if (best) { this.done.add(k); this.put(best[0], y, best[1], L); budget--; continue; }
       // rovina: rozlít do stran, slábne
-      if (L > 1 && this.wet(below) === false) for (const [a, c] of DIRS) if (budget > 0 && this.at(x + a, y, z + c) === 0) { this.put(x + a, y, z + c, L - 1); budget--; }
+      if (L > 1 && this.wet(below) === false) { this.done.add(k); for (const [a, c] of DIRS) if (this.at(x + a, y, z + c) === 0) { this.put(x + a, y, z + c, L - 1); budget--; } }
     }
     if (this.moves) { this.wm.commit(); this.moves = 0; }
   }
