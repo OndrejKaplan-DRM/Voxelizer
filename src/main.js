@@ -8,7 +8,8 @@ import { UI } from './ui/ui.js';
 import { initInput, endFrame, IN, hit } from './ui/input.js';
 import { initTouch, TOUCH, setTouch } from './ui/touch.js';
 import { initNav, openPanel, closePanels, anyPanel, NAV, back } from './ui/menu.js';
-import { initAudio, setVolume, sfx, bankStats } from './audio/audio.js';
+import { initAudio, setVolume, sfx, bankStats, AU } from './audio/audio.js';
+import { natureStats, natureCall } from './audio/nature.js';
 import { VERSION } from './core/const.js';
 import { pal, B } from './core/palette.js';
 import { LIB } from './core/model.js';
@@ -195,5 +196,5 @@ window.__vox = {
   renderOnce: () => app.renderOnce(),
   snap: () => { app.renderOnce(); return app.renderer.domElement.toDataURL('image/png'); },
   bank: () => bankStats(),
-  sfx,
+  sfx, nature: () => natureStats(), natureCall, AU,
 };

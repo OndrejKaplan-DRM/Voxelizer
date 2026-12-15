@@ -48,6 +48,16 @@ export function waterAt(world, seed, x, z) {
   const N = ctx(seed), cont = N.a.fbm2(x / 900, z / 900, 3);
   return Math.max(W.sea, riverLevel(river(N, x, z, cont)));
 }
+// okolí posluchače pro zvuky přírody: les 0..1 (hustota stromů), blízkost vody 0..1 a zda teče (řeka) – kruhy bodů do 34 m
+export function soundEnv(world, seed, x, z) {
+  if (world === 'plocha') return { forest: 0, water: 0, flow: 0 };
+  const W = WORLDS[world] || WORLDS.krajina, N = ctx(seed); let best = 99, flow = 0;
+  for (const r of [0, 8, 18, 34]) {
+    for (let i = 0, n = r ? 8 : 1; i < n; i++) { const a = i / n * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = heightAt(world, seed, px, pz, false), wl = waterAt(world, seed, px, pz); if (wl - h > 0.05 && r < best) { best = r; flow = wl > W.sea + 0.01 ? 1 : 0; } }
+    if (best < 99) break;
+  }
+  return { forest: Math.max(0, Math.min(1, N.b.fbm2(x / 130, z / 130, 2) * 2.5)), water: best < 99 ? 1 - best / 45 : 0, flow };
+}
 // prostředí bodu pro výběr přírodního objektu (výška, sklon, les, vlhkost, skalní město, břeh, hloubka vody)
 const ENVS = new Map();
 function envFn(world, seed) {

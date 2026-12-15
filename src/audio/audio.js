@@ -3,7 +3,7 @@ import { Bank } from './bank.js';
 
 export const AU = { ctx: null, vol: 0.8, under: false };
 let listenerFn = null;
-export function setListener(fn) { listenerFn = fn; }
+export function setListener(fn) { listenerFn = fn; AU.listener = fn; }
 
 export function initAudio() {
   if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }

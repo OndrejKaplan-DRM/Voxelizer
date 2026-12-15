@@ -7,7 +7,7 @@ import { hash3 } from '../core/noise.js';
 const hash01 = (x, y, z) => hash3(x, y, z, 99);
 import { LodWorld } from '../core/lodworld.js';
 import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
-import { WORLDS, heightAt, genChunk, dryNear } from '../world/gen.js';
+import { WORLDS, heightAt, genChunk, dryNear, soundEnv } from '../world/gen.js';
 import { LodStreamer } from '../world/lodstream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
 import { Sky } from '../render/sky.js';
@@ -21,6 +21,7 @@ import { Smoke } from '../render/smoke.js';
 import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
 import { Ecology } from '../game/ecology.js';
+import { Nature } from '../audio/nature.js';
 import { Debris } from '../render/debris.js';
 import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
@@ -64,6 +65,7 @@ export class WorldMode {
     this.post.smokeN = () => this.smoke.n + this.rings.length + (this.fxCount ? this.fxCount() : 0);
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, terrain: this.terrain, worldType: type, seed, q: Q.q, range: Q.range, minL: Q.minL });
     this.player = new Player(this.lod);
+    this.nature = new Nature(); this.senv = { forest: 0, water: 0, flow: 0 }; this.senvT = 9;
     this.eco = new Ecology(seed, 100);     // ekosystém kraje 10 × 10 km: hustoty a složení zvířat kolem hráče
     this.animals = new Animals(this);
     this.debris = new Debris(this.scene, (x, z, y) => this.animals.groundAt(x, z, y));
@@ -395,6 +397,11 @@ export class WorldMode {
     if (this.camera.far !== far * 1.3) { this.camera.far = far * 1.3; this.camera.updateProjectionMatrix(); }
     const sky = solidAt(this.lod, pl.p.x, pl.p.y + 4, pl.p.z) ? 1 : 0;
     ambience({ wind: Math.max(0, (pl.p.y - 22) / 60) * 0.12 + 0.015 + (pl.fly ? 0.03 : 0), under: pl.headWater, cave: sky });
+    this.animals.season = Math.floor((this.eco.day % 24) / 6);
+    if ((this.senvT += dt) > 1) { this.senvT = 0; this.senv = soundEnv(this.type, this.seed, pl.p.x, pl.p.z); }
+    const G = this.game, sv = this.senv;
+    this.nature.update(dt, { pos: pl.p, tod: this.sky.t, season: Math.floor((this.eco.day % 24) / 6), forest: sv.forest, water: sv.water, flow: sv.flow, wind: Math.hypot(WIND.x, WIND.z) / 12,
+      rain: !!(G && G.rainT >= 0), under: pl.headWater, night: SHARED.night.value, mute: !!(G && G.st === 'brief') });
     this.stream.update(this.camera, 4);
     this.parts.update(dt); this.debris.update(dt);
     // vítr: směr a síla podle semínka, pomalé kolísání a nárazy (ve hře ho řídí mise)

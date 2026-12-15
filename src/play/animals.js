@@ -11,6 +11,7 @@ import { heightAt, waterAt, WORLDS } from '../world/gen.js';
 import { pal, B } from '../core/palette.js';
 import { VS, M_WATER } from '../core/const.js';
 import { sfx } from '../audio/audio.js';
+import { natureCall } from '../audio/nature.js';
 import { humanEffect, blastInfo } from '../fx/blast.js';
 
 // díl: [kloub, velikost xyz, střed vůči kloubu, barva]; kloub: [pivot xyz]
@@ -270,6 +271,22 @@ export class Animals {
     }
     this.draw();
     if (night && rnd() < dt * 0.02) { const w = this.list.find((q) => q.sp === 'vlk' && !q.dead && q.st === 'wander'); if (w) { w.st = 'howl'; w.tm = 3; sfx('amb.howl', { x: w.x, y: w.y, z: w.z }, { vol: 0.7 }); } }
+    this.voices(dt, { night, dusk });
+  }
+  // hlasy zvířat (zvuky přírody): jelen troubí v říji (podzim, soumrak a noc), divočáci chrochtají při hledání potravy,
+  // kachny na vodě kvákají, liška v noci štěká; srnec na útěku štěká (poplach) – viz think()
+  voices(dt, E) {
+    if ((this.vT = (this.vT || 0) + dt) < 0.5) return; const T = this.vT; this.vT = 0;
+    const season = this.season ?? 0, pl = this.wm.player.p;
+    for (const a of this.list) {
+      if (a.dead || a.st === 'sleep') continue; const d = Math.hypot(a.x - pl.x, a.z - pl.z); if (d > (a.sp === 'jelen' ? 140 : 60)) continue;
+      let r = 0;
+      if (a.sp === 'jelen' && a.sex === 'm') r = season === 2 && (E.dusk || E.night) ? 1 / 25 : 0;
+      else if (a.sp === 'divocak') r = a.st === 'eat' || a.st === 'wander' ? 1 / 45 : 0;
+      else if (a.sp === 'kachna') r = !a.air && this.onWater(a.x, a.z) ? 1 / 70 : 0;
+      else if (a.sp === 'liska') r = E.night ? 1 / 45 : 0;
+      if (r && rnd() < r * T) natureCall(a.sp, { x: a.x, y: a.y + 0.6, z: a.z }, a.sp === 'jelen' ? 0.7 : 0.45);
+    }
   }
   think(a, dt, g, E) {
     const s = a.s, pl = E.pl;
@@ -325,7 +342,7 @@ export class Animals {
     for (const w of this.list) if (w.s.pred && !w.dead && w.s.pred.includes(a.sp) && (w.st === 'hunt' || w.st === 'eat')) { const d = Math.hypot(w.x - a.x, w.z - a.z); if (d < (w.st === 'hunt' ? 30 : 12) * sleepK && d < td) { tx = w.x; tz = w.z; td = d; } }
     if (a.threat && td > 1e8) { tx = a.threat.x; tz = a.threat.z; td = 0; }
     if (tx != null) {
-      if (a.st !== 'flee') { a.st = 'flee'; a.tm = 4 + rnd() * 3; if (s.bird) { a.air = 1; a.vy = 4; if (s.swim) a.ty = Math.max(this.lvl(a.x, a.z), a.gy) + 3.5; sfx('chrlic.wing', { x: a.x, y: a.y, z: a.z }, { vol: 0.35, rate: 1.6 }); } }
+      if (a.st !== 'flee') { a.st = 'flee'; a.tm = 4 + rnd() * 3; if ((a.sp === 'srnec' || a.sp === 'kachna') && !(a.barkT > this.t) && rnd() < 0.7) { a.barkT = this.t + 10; natureCall(a.sp, { x: a.x, y: a.y + 0.6, z: a.z }, 0.6, null, 1); } if (s.bird) { a.air = 1; a.vy = 4; if (s.swim) a.ty = Math.max(this.lvl(a.x, a.z), a.gy) + 3.5; sfx('chrlic.wing', { x: a.x, y: a.y, z: a.z }, { vol: 0.35, rate: 1.6 }); } }
       const away = Math.atan2(a.x - tx, a.z - tz);
       a.want = a.sp === 'zajic' ? away + Math.sin(this.t * 3 + a.id) * 0.9 : away;
       a.spd = s.run * (a.stam > 0 ? 1 : 0.55) * (0.7 + 0.3 * a.age); a.stam -= dt; a.fear = 1;

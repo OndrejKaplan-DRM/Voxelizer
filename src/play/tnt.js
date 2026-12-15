@@ -211,6 +211,7 @@ export class Blasts {
     const avg = dc.reduce((s, q) => [s[0] + q[0] / dc.length, s[1] + q[1] / dc.length, s[2] + q[2] / dc.length], [0, 0, 0]);
     e.dust0 = C(avg[0] * 0.9 + 0.08, avg[1] * 0.85 + 0.07, avg[2] * 0.8 + 0.06, 0.55); e.dust1 = C(avg[0] * 0.7 + 0.25, avg[1] * 0.7 + 0.23, avg[2] * 0.7 + 0.2, 0);
     this.events.push(e);
+    if (wm.nature) wm.nature.scare(Math.min(1, kg / 400), { x, y, z });   // les ztichne, poplašné hlasy
     // kráter, stromy a stavby (generátor + upravené chunky); zvířata a hráč až s příchodem čela
     wm.addCrater(x, y, z, kg, soil);
     this.flash = 3; SHARED.flashP.value.set(x, y + I.fireball.R * 0.5, z); SHARED.flashR.value = I.fireball.R * 5;
