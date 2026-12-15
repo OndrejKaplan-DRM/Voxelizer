@@ -22,6 +22,7 @@ import { Blasts } from './tnt.js';
 import { Animals } from './animals.js';
 import { Ecology } from '../game/ecology.js';
 import { Nature } from '../audio/nature.js';
+import { Tour } from './tour.js';
 import { Debris } from '../render/debris.js';
 import { WIND } from '../render/smoke.js';
 import { STRENGTH } from '../fx/blast.js';
@@ -65,6 +66,7 @@ export class WorldMode {
     this.post.smokeN = () => this.smoke.n + this.rings.length + (this.fxCount ? this.fxCount() : 0);
     this.stream = new LodStreamer({ lod: this.lod, pool: app.pool, terrain: this.terrain, worldType: type, seed, q: Q.q, range: Q.range, minL: Q.minL });
     this.player = new Player(this.lod);
+    this.tour = new Tour(this);
     this.nature = new Nature(); this.senv = { forest: 0, water: 0, flow: 0 }; this.senvT = 9;
     this.eco = new Ecology(seed, 100);     // ekosystém kraje 10 × 10 km: hustoty a složení zvířat kolem hráče
     this.animals = new Animals(this);
@@ -332,7 +334,9 @@ export class WorldMode {
       if (this.game) this.game.update(dt, true);
       return;
     }
-    const locked = IN.locked;
+    if (this.app.wantTour && !this.game) { this.app.wantTour = false; this.tour.enter(); }
+    if (actHit('tour') && !this.game && !document.querySelector('.panel.show')) this.tour.toggle();
+    const touring = this.tour.on, locked = IN.locked && !touring;
     // pohled myší
     if (locked) {
       const sens = 0.0022 * (this.app.settings.sens || 1);
@@ -349,11 +353,14 @@ export class WorldMode {
     if (locked && this.game) {
       if (actHit('fly') && this.app.settings.dev) { pl.fly = !pl.fly; pl.v.y = 0; }
     } else if (locked) this.sandboxKeys(pl);
-    pl.update(Math.min(dt, 0.05), inp);
-    for (const [e, x] of pl.events) this.onPlayerEvent(e, x);
-    pl.events.length = 0;
-    pl.applyCamera(this.camera, dt);
-    this.guardCamera(dt);
+    if (touring) this.tour.update(dt);   // prohlídka: hráč stojí, kameru vede mapa
+    else {
+      pl.update(Math.min(dt, 0.05), inp);
+      for (const [e, x] of pl.events) this.onPlayerEvent(e, x);
+      pl.events.length = 0;
+      pl.applyCamera(this.camera, dt);
+      this.guardCamera(dt);
+    }
     // otřes: obzor se kymácí (natočení kamery, plynulé součty sinů), k tomu drobné chvění polohy a smyknutí ve směru vlny
     if (this.shake > 0.001) {
       const s = this.shake, t = this.t, q = this.camera.quaternion;
@@ -364,7 +371,7 @@ export class WorldMode {
     }
     if (this.kick && this.kick.lengthSq() > 1e-6) { this.camera.position.add(this.kick); this.kick.multiplyScalar(Math.pow(0.004, dt)); }
     // cíl a akce
-    const h = this.target();
+    const h = touring ? null : this.target();
     const it = this.slotItem();
     this.hl.visible = !!h && it.k !== 'model';
     this.ghost.visible = false;
@@ -402,7 +409,7 @@ export class WorldMode {
     const G = this.game, sv = this.senv;
     this.nature.update(dt, { pos: pl.p, tod: this.sky.t, season: Math.floor((this.eco.day % 24) / 6), forest: sv.forest, water: sv.water, flow: sv.flow, wind: Math.hypot(WIND.x, WIND.z) / 12,
       rain: !!(G && G.rainT >= 0), under: pl.headWater, night: SHARED.night.value, mute: !!(G && G.st === 'brief') });
-    this.stream.update(this.camera, 4);
+    this.stream.update(this.camera, this.tour.on ? 7 : 4);   // prohlídka: kamera letí rychle, víc nahrávání za snímek
     this.parts.update(dt); this.debris.update(dt);
     // vítr: směr a síla podle semínka, pomalé kolísání a nárazy (ve hře ho řídí mise)
     if (this.game) this.game.update(dt, anyPanel() && !this.app.benchOn);
@@ -548,7 +555,7 @@ export class WorldMode {
   // automatické ostření: paprsek ze středu obrazu po krocích rostoucích se vzdáleností (první pevný voxel nebo voda),
   // vyhlazené v dioptriích (jako objektiv: blízko rychle, do dálky klidně); nic = 600 m
   autofocus(dt) {
-    if (!this.post.enabled) return;
+    if (!this.post.enabled || this.tour.on) return;   // v prohlídce ostří Tour na bod pod kamerou
     const c = this.camera, d = this._fd || (this._fd = new THREE.Vector3()); c.getWorldDirection(d);
     const o = c.position, L = this.lod; let dist = 600;
     for (let s = 0.35; s < 600; s += Math.max(0.12, s * 0.035)) {
@@ -567,7 +574,7 @@ export class WorldMode {
     this.stream.remeshAll(); this.stream.dirtyVis = true;
     FIRE.tex = null; FIRE.ftex = null;    // FireGfx.upload je vytvoří znovu z aktuálního stavu požáru
   }
-  dispose() { if (this.app.ui && this.app.ui.death) this.app.ui.death(null); this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
+  dispose() { if (this.app.ui && this.app.ui.death) this.app.ui.death(null); this.tour.dispose(); this.save(); this.debris.dispose(); this.animals.dispose(); this.blasts.dispose(); this.smoke.dispose(); this.stream.dispose(); this.post.dispose(); if (this.game) this.game.dispose(); this.terrain.dispose(); }
   stats() { return { ...this.stream.stats, path: this.post.path, gpuMB: this.terrain.stats.usedMB, brush: this.brush, hp: Math.round(this.player.hp), dead: this.player.dead, wind: +Math.hypot(WIND.x, WIND.z).toFixed(1), debris: this.debris.n, blast: this.lastBlast, craterMs: this.lastCraterMs, parts: this.parts.n, animals: this.animals.list.length, smoke: this.smoke.n, charges: this.blasts.charges.length, pos: this.player.p.toArray().map((v) => +v.toFixed(2)), fly: this.player.fly, ground: this.player.ground, water: this.player.inWater, clock: this.sky.clock }; }
 }
 export { BLOCKS };

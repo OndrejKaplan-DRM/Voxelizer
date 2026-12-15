@@ -57,7 +57,7 @@ class App {
     this.editor.generate('strom', { druh: 'dub', seme: 3, variabilita: 35 }, true);
     this.applySettings();
     addEventListener('resize', () => this.resize()); this.resize();
-    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked && !TOUCH.on && !anyPanel()) this.lock(); });
+    canvas.addEventListener('click', () => { initAudio(); if (this.mode === 'world' && !IN.locked && !TOUCH.on && !anyPanel() && !(this.world && this.world.tour.on)) this.lock(); });
     // dotyk v režimu „samo“ se vypne, jakmile se pohne skutečná myš (notebook s dotykovým displejem)
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && TOUCH.on && TOUCH.force === 'auto' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2)) setTouch(false); });
     this.ui.menuState(); openPanel(this, '#menu');
@@ -140,7 +140,7 @@ class App {
     // globální klávesy
     if (actHit('debug')) this.ui.toggle('#dbg');
     if (actHit('help')) { if (document.getElementById('help').classList.contains('show')) back(this); else openPanel(this, '#help'); }
-    if (this.mode === 'world' && actHit('inv')) {
+    if (this.mode === 'world' && actHit('inv') && !(this.world && this.world.tour && this.world.tour.on)) {
       if (document.getElementById('inv').classList.contains('show')) back(this); else { this.ui.inventory(); openPanel(this, '#inv'); }
     }
     if (this.mode === 'editor' && hit('Tab') && !anyPanel()) this.ui.toggleEdPanel();   // Tab v Dílně = panel nástrojů (úzké okno)
@@ -158,7 +158,7 @@ class App {
       if (this.pendingModel) { this.world.slots[8] = { k: 'model', id: this.pendingModel }; this.pendingModel = null; this.ui.hotbar(); }
       this.world.update(dt);
     } else this.editor.update(dt);
-    document.getElementById('clickPlay').classList.toggle('show', this.mode === 'world' && !IN.locked && !this.freeMouse && !anyPanel() && !!this.world && this.world.spawned);
+    document.getElementById('clickPlay').classList.toggle('show', this.mode === 'world' && !IN.locked && !this.freeMouse && !anyPanel() && !!this.world && this.world.spawned && !this.world.tour.on);
     document.getElementById('loading').classList.toggle('show', this.mode === 'world' && !!this.world && !this.world.spawned);
   }
   renderOnce() { if (this.glLost) return; if (this.mode === 'world' && this.world) this.world.render(this.renderer); else this.editor.render(this.renderer); }

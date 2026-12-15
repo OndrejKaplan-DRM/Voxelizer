@@ -9,7 +9,7 @@ out vec3 vDir;
 void main(){ vDir = normalize(position); vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`;
 const FRAG = `
 in vec3 vDir;
-uniform vec3 sunDir, moonDir, zen, hor, sunCol; uniform float night, time, moonLit, cloudy;
+uniform vec3 sunDir, moonDir, zen, hor, sunCol, fogCol; uniform float night, time, moonLit, cloudy;
 uniform vec2 wind; uniform vec4 meteor; uniform vec3 metA, metB;
 uniform sampler2D tNoise;
 out vec4 outColor;
@@ -107,6 +107,8 @@ void main(){
     float rays = n1(vec2(ang * 30.0, time * 0.2)) * 0.6 + n1(vec2(ang * 71.0, 5.0 + time * 0.13)) * 0.4;
     col += sunCol * pow(sd, 12.0) * smoothstep(0.45, 0.9, rays) * (0.04 + 0.22 * cloudy) * day * (1.0 - cover * 0.6);
   }
+  // pod obzorem barva mlhy terénu: z výšky (prohlídka, let) pak okraj načteného světa splyne s oparem
+  col = mix(col, fogCol, smoothstep(0.015, -0.06, d.y));
   outColor = vec4(col, 1.0);
 }`;
 
@@ -128,7 +130,7 @@ function lerpK(y, i) {
 
 export class Sky {
   constructor(scene) {
-    this.u = { sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(0, -1, 0) }, zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: SHARED.sunCol, night: SHARED.night, time: SHARED.time,
+    this.u = { sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(0, -1, 0) }, zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, fogCol: SHARED.fogCol, sunCol: SHARED.sunCol, night: SHARED.night, time: SHARED.time,
       moonLit: { value: 0 }, cloudy: { value: 0.3 }, wind: { value: new THREE.Vector2() }, meteor: { value: new THREE.Vector4() }, metA: { value: new THREE.Vector3() }, metB: { value: new THREE.Vector3() }, tNoise: { value: noiseTex() } };
     const m = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, depthTest: true });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), m);

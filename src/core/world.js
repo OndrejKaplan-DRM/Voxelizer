@@ -87,6 +87,8 @@ export class VoxelWorld {
       }
     } else out.fill(c.uni);
     const own = (x, y, z) => (d ? d[x + y * CS + z * CS2] : c.uni);
+    // jednolitá hornina (podzemí): nenačtený soused = taky hornina – sukně ani víko by z ní za letu udělaly „krabici“ (0.9.0)
+    const solidUni = !d && c.uni && !(this.isWater && this.isWater(c.uni));
     const ox = c.cx * CS, oy = c.cy * CS, oz = c.cz * CS;
     for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy && !dz) continue;
@@ -101,8 +103,8 @@ export class VoxelWorld {
       else {
         n = this.chunks.get(ckey(c.cx + dx, ncy, c.cz + dz));
         if (n && n.state === 2) { mode = n.data ? 1 : 0; fill = n.uni; }
-        else if ((dx || dz) && this.sideAir) mode = 2;           // sukně; voda na okraji bez stěny
-        else if (this.fallback) mode = 3;                         // svisle: hrubší úroveň
+        else if ((dx || dz) && this.sideAir && !solidUni) mode = 2;   // sukně; voda na okraji bez stěny
+        else if (this.fallback && !solidUni) mode = 3;              // svisle: hrubší úroveň
         else mode = 4;                                            // kopie vlastního okraje
       }
       const nd = mode === 1 ? n.data : null;

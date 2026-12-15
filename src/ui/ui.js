@@ -10,7 +10,7 @@ import { TOOLS as ETOOLS, TOOL_NAMES } from '../editor/editor.js';
 import { BLOCKS, TOOLS as WTOOLS, TNT as TNTS } from '../play/worldmode.js';
 import { LIB, libLoad, libDelete, modelToJSON, modelFromJSON, libSave } from '../core/model.js';
 import { sfx } from '../audio/audio.js';
-import { openPanel, back, fullscreen, quit } from './menu.js';
+import { openPanel, back, fullscreen, quit, closePanels } from './menu.js';
 import { installFireUI } from './fireui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,6 +46,16 @@ export class UI {
       else { this.hide('#menu'); A.started = true; }
     };
     $('#mWorld').onclick = () => A.openWorldStart();
+    // prohlídka krajiny: běžící Svět (ne mise) rovnou, jinak naposledy hraná krajina a prohlídka po načtení
+    $('#mTour').onclick = () => {
+      const W = A.world;
+      if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', false); W.tour.toggle(); this.menuState(); return; }
+      const L = A.settings.lastWorld; this.hide('#menu'); A.wantTour = true; A.startWorld(L && L.type !== 'plocha' ? L.type : 'krajina', L ? L.seed : 1234);
+    };
+    $('#tourAuto').onclick = () => { const T = A.world && A.world.tour; if (T) T.auto = !T.auto; };
+    $('#tourTilt').onclick = () => { const T = A.world && A.world.tour; if (T) T.tilt = T.tilt > 0.9 ? 0 : T.tilt > 0.2 ? 1 : 0.35; };
+    $('#tourHere').onclick = () => { const T = A.world && A.world.tour; if (T) T.here(); };
+    $('#tourExit').onclick = () => { const T = A.world && A.world.tour; if (T) T.exit(); };
     $('#mEd').onclick = () => { this.hide('#menu'); A.setMode('editor'); };
     $('#mSet').onclick = () => { this.settings(); openPanel(A, '#settings'); };
     $('#mHelp').onclick = () => openPanel(A, '#help');
@@ -70,6 +80,7 @@ export class UI {
     else if (A.started) b.textContent = '▶ Zpět do Dílny';
     else if (L) b.textContent = `▶ Pokračovat: ${L.type === 'plocha' ? 'Plocha' : 'Krajina'}, semínko ${L.seed}`;
     else b.textContent = '▶ Začít v Dílně';
+    $('#mTour').textContent = A.world && A.world.tour && A.world.tour.on ? '🚶 Konec prohlídky – zpět ke hráči' : '🛩 Prohlídka krajiny (přelet jako mapa)';
   }
   toggleEdPanel() { if (innerWidth <= 820) document.body.classList.toggle('edOpen'); else document.body.classList.toggle('edHide'); }
   toggle(s) { const e = typeof s === 'string' ? $(s) : s; e.classList.toggle('show'); }

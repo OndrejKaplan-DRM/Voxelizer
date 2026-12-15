@@ -70,7 +70,7 @@ export function back(app) {
     if (top === '#worldStart' || top === '#settings' || top === '#help' || top === '#fireMenu' || top === '#bench' || top === '#eko') { if (!app.started) return openPanel(app, '#menu'); }
     if (top === '#fireBrief' && app.world && app.world.game && app.world.game.st === 'brief' && !app.world.game.ready) return openPanel(app, '#menu');
     if (top === '#menu' && !app.started) { app.started = true; }   // úvod zavřený Esc: zůstaň v Dílně
-    if (app.mode === 'world' && !anyPanel()) app.lock();
+    if (app.mode === 'world' && !anyPanel() && !(app.world && app.world.tour && app.world.tour.on)) app.lock();   // v prohlídce zůstává volná myš
     return;
   }
   openPanel(app, '#menu');

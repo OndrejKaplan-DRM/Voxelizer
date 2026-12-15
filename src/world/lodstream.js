@@ -67,11 +67,18 @@ export class LodStreamer {
       }
       c.split = split;
       if (split) {
-        c.kids = [];
+        c.kids = []; c.hold = null;
         for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const ch = visit(L - 1, cx * 2 + i, cy * 2 + j, cz * 2 + k); if (ch) c.kids.push(ch); }
-      } else c.kids = null;
+      } else {
+        // zhrubnutí (kamera se vzdálila): dokud uzel není hotový, kreslí se dál jeho dosavadní jemnější potomci –
+        // jinak by na chvíli vyskočila ještě hrubší úroveň (krabice z 10–20m voxelů, hlavně při oddálení v prohlídce)
+        const prev = c.kids || c.hold;
+        if (prev && prev.length && !this.shown(c)) { c.hold = prev; for (const k of prev) hold(k); } else c.hold = null;
+        c.kids = null;
+      }
       return c;
     };
+    const hold = (k) => { if (k.dead || needed.has(k)) return; needed.add(k); for (const g of (k.split && k.kids) || k.hold || []) hold(g); };
     const sT = this.size(TOP), r = this.range;
     const roots = [];
     const WT = this.W(TOP);
@@ -91,12 +98,18 @@ export class LodStreamer {
     }
     this.needed = needed; this.stats.needed = needed.size;
     this.genList.length = 0; this.genI = 0;     // kandidáti se přepočítají v update
+    this.dirtyVis = true;                       // zahozené chunky ze seznamu kreslení hned ven (jinak až 200 ms díry, 0.9.0)
   }
   // zobrazená množina: jemné uzly, kde jsou hotové všechny sourozence, jinak hrubší rodič
   computeVisible() {
     const vis = [];
     const rec = (c) => {
-      if (!c.split || !c.kids) return this.shown(c) ? [c] : null;
+      if (!c.split || !c.kids) {
+        if (this.shown(c)) return [c];
+        if (!c.hold) return null;
+        const out = []; for (const k of c.hold) { const r = k.dead ? null : rec(k); if (!r) return null; for (const x of r) out.push(x); }
+        return out;
+      }
       const out = [];
       for (const k of c.kids) { const r = rec(k); if (!r) return this.shown(c) ? [c] : null; for (const x of r) out.push(x); }
       return out;

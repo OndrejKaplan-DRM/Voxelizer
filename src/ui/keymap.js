@@ -7,7 +7,7 @@ export const ACTIONS = [
   ['left', 'svet', 'Vlevo', ['KeyA']], ['right', 'svet', 'Vpravo', ['KeyD']],
   ['jump', 'svet', 'Skok / nahoru', ['Space']], ['run', 'svet', 'Běh', ['ShiftLeft', 'ShiftRight']],
   ['crouch', 'svet', 'Krčení / dolů', ['KeyC', 'ControlLeft', 'ControlRight']], ['down', 'svet', 'Dolů při létání', ['KeyQ']],
-  ['fly', 'svet', 'Létání', ['KeyF']], ['noclip', 'svet', 'Průchod zdmi', ['KeyN']], ['time', 'svet', 'Zrychlit čas', ['KeyT']],
+  ['fly', 'svet', 'Létání', ['KeyF']], ['noclip', 'svet', 'Průchod zdmi', ['KeyN']], ['time', 'svet', 'Zrychlit čas', ['KeyT']], ['tour', 'svet', 'Prohlídka krajiny (přelet jako mapa)', ['KeyP']],
   ['rot', 'svet', 'Otočit model', ['KeyR']], ['inv', 'svet', 'Inventář', ['Tab', 'KeyE']],
   ['free', 'svet', 'Volná myš (podržet)', ['AltLeft', 'AltRight']],
   ['bigger', 'svet', 'Položka +: větší kostka, těžší TNT, otočit model', ['Equal', 'NumpadAdd', 'BracketRight']], ['smaller', 'svet', 'Položka −: menší kostka, lehčí TNT, otočit zpět', ['Minus', 'NumpadSubtract', 'BracketLeft']],

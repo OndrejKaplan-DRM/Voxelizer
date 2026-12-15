@@ -137,7 +137,7 @@ export class Post {
         projInv: { value: new THREE.Matrix4() }, camW: { value: new THREE.Matrix4() }, tDof: { value: null }, focusI: { value: 0.05 }, apK: { value: 12 }, cocMax: { value: 9 },
         sunS: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() } },
     });
-    this.focus = 20; this.shafts = 0;      // vzdálenost ostrosti (m, nastavuje Svět) a síla paprsků přes terén (0 = vypnuto)
+    this.focus = 20; this.shafts = 0; this.tilt = 0;   // tilt > 0: prohlídka – hloubka ostrosti úměrná vzdálenosti (krajina jako model)      // vzdálenost ostrosti (m, nastavuje Svět) a síla paprsků přes terén (0 = vypnuto)
     this.matF1 = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VSQ, fragmentShader: FS_DOF1, depthTest: false, depthWrite: false,
       uniforms: { tCol: { value: null }, tDep: { value: null }, near: this.mat.uniforms.near, far: this.mat.uniforms.far, focusI: this.mat.uniforms.focusI, apK: this.mat.uniforms.apK, cocMax: this.mat.uniforms.cocMax } });
     this.matF2 = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VSQ, fragmentShader: FS_DOF2, depthTest: false, depthWrite: false,
@@ -209,7 +209,7 @@ export class Post {
     u.near.value = camera.near; u.far.value = camera.far; u.inside.value = this.inside || 0;
     u.dofOn.value = this.enabled ? 1 : 0;
     u.maxR.value = 3.5 * this.rt.height / 900;
-    const hk = this.rt.height / 1080; u.apK.value = 15 * hk * THREE.MathUtils.clamp(this.focus / 4, 0.45, 1); u.cocMax.value = Math.max(3, 10 * hk);   // zblízka „přiclonit“, ať je co ostré u.focusI.value = 1 / Math.max(0.3, this.focus);
+    const hk = this.rt.height / 1080; u.apK.value = 15 * hk * Math.max(THREE.MathUtils.clamp(this.focus / 4, 0.45, 1), this.tilt * this.focus / 2.5); u.cocMax.value = Math.max(3, 10 * hk);   // zblízka „přiclonit“, ať je co ostré u.focusI.value = 1 / Math.max(0.3, this.focus);
     if (this.enabled) { r.setRenderTarget(this.dofA); r.render(this.sceneF1, this.cam); r.setRenderTarget(this.dofB); r.render(this.sceneF2, this.cam); }
     // slunce na obrazovce pro paprsky (z = síla; 0 = mimo záběr / noc / vypnuto)
     u.sunS.value.z = 0;
