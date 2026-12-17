@@ -45,7 +45,7 @@ export class HuntGame {
   constructor(wm, level = 1) {
     this.wm = wm; this.level = level; this.R = rng((wm.seed * 7919 + level * 104729) >>> 0);
     const L = LEVELS[Math.min(level, 3)], extra = Math.max(0, level - 3);
-    this.cfg = { speed: 1 + 0.07 * (level - 1), rally: 0.3, base: 0.05, board: 0.07 };
+    this.cfg = { speed: 1 + 0.07 * (level - 1), rally: 0.4, base: 0.08, board: 0.08 };   // nečinný hráč prohraje 1. úroveň asi za 5 min
     this.arena = new Arena(wm, L.n + (extra ? 2 : 0), level, this.R);
     this.arena.onDrop = (i, j, t) => this.drop(i, j, t);
     this.arena.onBreak = (i, j, t) => { this.score += [0, 0, 10, 25, 50, 60][t]; if (t === 5) this.meterAdd(-4); };
@@ -194,8 +194,10 @@ export class HuntGame {
   }
   input() {
     if (this.st !== 'run') return;
-    if (IN.clicked[0] || actHit('inv')) this.dropBomb();
-    if ((IN.clicked[2] || actHit('down')) && this.stats.remote) { const own = this.bombs.filter((b) => b.own && b.fuse >= 10); if (own.length) own[0].t = own[0].fuse; }
+    // dotyk: ťuknutí (= pravé tlačítko) je bomba, podržení (= levé) dálkové odpálení
+    const touch = document.body.dataset.touch === '1', bb = touch ? 2 : 0, rb = touch ? 0 : 2;
+    if (IN.clicked[bb] || actHit('inv')) this.dropBomb();
+    if ((IN.clicked[rb] || actHit('down')) && this.stats.remote) { const own = this.bombs.filter((b) => b.own && b.fuse >= 10); if (own.length) own[0].t = own[0].fuse; }
     if (IN.wheel) this.zoom = Math.max(7, Math.min(26, this.zoom * Math.pow(1.12, IN.wheel)));
   }
   applyCamera(dt) {
@@ -239,7 +241,7 @@ export class HuntGame {
     $('#huntCurse').className = this.curse ? 'on ' + this.curse.kind : this.check > 0 ? 'on check' : '';
     // kampaň: každý Nafoukanec a billboard přidává
     if (this.st === 'run') {
-      this.meterAdd(dt * (this.cfg.base * this.leaders.alive().length + this.cfg.board * A.count(5)));
+      this.meterAdd(dt * (this.cfg.base * Math.min(2.5, this.leaders.alive().length) + this.cfg.board * A.count(5)));   // víc Nafoukanců = víc rally, ale základ jen do 2,5×
       if (!this.leaders.alive().length && !this.leaders.list.some((L) => L.pop && !L.dead && L.pop < 1.2)) this.finish(true);
       else if (this.meter >= 100) this.finish(false);
     }
