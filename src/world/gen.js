@@ -48,6 +48,8 @@ export function waterAt(world, seed, x, z) {
   const N = ctx(seed), cont = N.a.fbm2(x / 900, z / 900, 3);
   return Math.max(W.sea, riverLevel(river(N, x, z, cont)));
 }
+// hustota lesa 0..1 (stejný šum jako rozmístění stromů a zvuky)
+export function forestAt(world, seed, x, z) { return Math.max(0, Math.min(1, ctx(seed).b.fbm2(x / 130, z / 130, 2) * 2.5)); }
 // okolí posluchače pro zvuky přírody: les 0..1 (hustota stromů), blízkost vody 0..1 a zda teče (řeka) – kruhy bodů do 34 m
 export function soundEnv(world, seed, x, z) {
   if (world === 'plocha') return { forest: 0, water: 0, flow: 0 };

@@ -143,3 +143,60 @@ export const VOICES = {
   },
 };
 
+
+// ── Hon (0.10.0): řečníci s megafonem, splasknutí a prasknutí loutky, jásot davu ──
+// řeč bez slov: slabiky ~5,5 za s (zdroj pila s melodií důrazu), dva formanty přeskakují mezi samohláskami
+// a/e/i/o/u, souhlásky = krátký šum; megafon = pásmo 450–3 400 Hz, tvrdé zkreslení (tanh) a rezonance trychtýře
+const VOW = [[800, 1250], [520, 1850], [320, 2300], [520, 900], [360, 760]];
+let SHAPE = null;
+function megaphone(ctx, out, level) {
+  if (!SHAPE) { SHAPE = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = (i / 511.5) - 1; SHAPE[i] = Math.tanh(x * 3.2) / Math.tanh(3.2); } }
+  const ws = ctx.createWaveShaper(); ws.curve = SHAPE;
+  const hp = filt(ctx, 'highpass', 450, 0.7), lp = filt(ctx, 'lowpass', 3400, 0.9), horn = filt(ctx, 'peaking', 1650, 2.5); horn.gain.value = 7;
+  const og = ctx.createGain(); og.gain.value = level;   // za zkreslením: hlasitost podle v (tanh výstup srovná na ±1)
+  ws.connect(hp); hp.connect(horn); horn.connect(lp); lp.connect(og); og.connect(out); return ws;
+}
+function speech(ctx, out, t, v, R, f0, dur, k = 1) {
+  const n = Math.max(4, Math.round(dur * 5.5)), d = dur / n, end = t + dur;
+  const src = tone(ctx, 'sawtooth', t, end, f0), F1 = filt(ctx, 'bandpass', 700, 3.2), F2 = filt(ctx, 'bandpass', 1500, 4), g = ctx.createGain(), ns = nsrc(ctx, t, end, R), nb = filt(ctx, 'bandpass', 4200, 1.2), ng = ctx.createGain();
+  const mg = megaphone(ctx, out, Math.min(0.6, v * 0.75)), drive = ctx.createGain(); drive.gain.value = 2.2 * k; g.connect(drive); ng.connect(drive); drive.connect(mg);
+  src.connect(F1); src.connect(F2); const f1g = ctx.createGain(), f2g = ctx.createGain(); f1g.gain.value = 1; f2g.gain.value = 0.6; F1.connect(f1g); F2.connect(f2g); f1g.connect(g); f2g.connect(g);
+  ns.connect(nb); nb.connect(ng);
+  g.gain.setValueAtTime(0, t); ng.gain.setValueAtTime(0, t);
+  for (let i = 0; i < n; i++) {
+    const ts = t + i * d, w = VOW[(R() * VOW.length) | 0], stress = i % 3 === 0 || i === n - 2 ? 1.35 : 1, fe = f0 * (1 + 0.25 * Math.sin(i * 1.7 + R()) + (i === n - 2 ? 0.35 : 0)) * (R() < 0.15 ? 1.3 : 1);
+    src.frequency.linearRampToValueAtTime(fe, ts + d * 0.3);
+    F1.frequency.linearRampToValueAtTime(w[0], ts + d * 0.25); F2.frequency.linearRampToValueAtTime(w[1], ts + d * 0.25);
+    if (R() < 0.6) { ng.gain.setValueAtTime(0, ts); ng.gain.linearRampToValueAtTime(v * 0.5, ts + 0.008); ng.gain.linearRampToValueAtTime(0, ts + 0.05 + R() * 0.04); }
+    g.gain.setValueAtTime(0.0001, ts + 0.03); g.gain.linearRampToValueAtTime(v * stress, ts + 0.06); g.gain.linearRampToValueAtTime(v * 0.6 * stress, ts + d * 0.8); g.gain.linearRampToValueAtTime(0.0001, ts + d * 0.98);
+  }
+  src.frequency.linearRampToValueAtTime(f0 * 0.7, end);
+  return dur + 0.05;
+}
+Object.assign(VOICES, {
+  recnik(ctx, out, t, v, R) { return speech(ctx, out, t, v * 0.8, R, 135 + R() * 40, 1.3 + R() * 1.1); },
+  recnice(ctx, out, t, v, R) { return speech(ctx, out, t, v * 0.8, R, 230 + R() * 50, 1.2 + R() * 1.0); },
+  boss(ctx, out, t, v, R) { const d = speech(ctx, out, t, v * 0.6, R, 98 + R() * 20, 1.8 + R() * 1.2, 1.6); speech(ctx, out, t + 0.03, v * 0.25, R, 196 + R() * 30, d - 0.1, 1.2); return d; },
+  // splasknutí: hvizd unikajícího vzduchu (sinus klesá 950 → 260 Hz s rychlým vibratem) a syčení
+  pisk(ctx, out, t, v, R) {
+    const d = 0.8 + R() * 0.5, o = tone(ctx, 'sine', t, t + d, 950); o.frequency.exponentialRampToValueAtTime(260, t + d); vib(ctx, o, t, t + d, 13 + R() * 6, 40);
+    const g = env(ctx, out, [[t, 0], [t + 0.03, v * 0.7], [t + d * 0.7, v * 0.5], [t + d, 0]]); o.connect(g);
+    const n = nsrc(ctx, t, t + d, R), b = filt(ctx, 'bandpass', 3200, 1.5), ng = env(ctx, out, [[t, 0], [t + 0.02, v * 0.6], [t + d, 0]]); b.frequency.exponentialRampToValueAtTime(900, t + d); n.connect(b); b.connect(ng);
+    return d;
+  },
+  // prasknutí balonku: ostrý širokopásmový lusk 12 ms a krátké dunění
+  prask(ctx, out, t, v, R) {
+    const n = nsrc(ctx, t, t + 0.12, R), hp = filt(ctx, 'highpass', 900, 0.7), g = env(ctx, out, [[t, 0], [t + 0.002, v * 1.05], [t + 0.012, v * 0.35], [t + 0.09, 0]]); n.connect(hp); hp.connect(g);
+    const o = tone(ctx, 'sine', t, t + 0.15, 150); o.frequency.exponentialRampToValueAtTime(55, t + 0.14); const og = env(ctx, out, [[t, 0], [t + 0.004, v], [t + 0.14, 0]]); o.connect(og);
+    return 0.16;
+  },
+  // jásot davu na mítinku: šum přes „áá“ formanty s vlnami a potlesk (krátké lusky)
+  jasot(ctx, out, t, v, R) {
+    const d = 1.6 + R() * 1.2, n = nsrc(ctx, t, t + d, R), mix = env(ctx, out, [[t, 0], [t + 0.25, v * 0.8], [t + d * 0.6, v * 0.7], [t + d, 0]]);
+    for (const [f, q, a] of [[750, 2.5, 1], [1250, 3, 0.6], [2600, 4, 0.25]]) { const b = filt(ctx, 'bandpass', f, q), bg = ctx.createGain(); bg.gain.value = a; n.connect(b); b.connect(bg); bg.connect(mix); }
+    const c = nsrc(ctx, t, t + d, R), cb = filt(ctx, 'bandpass', 2400, 0.8), cg = ctx.createGain(); cg.gain.setValueAtTime(0, t);
+    for (let x = t + 0.05; x < t + d - 0.05; x += 0.025 + R() * 0.05) { const a = v * (0.25 + R() * 0.35); cg.gain.setValueAtTime(0, x); cg.gain.linearRampToValueAtTime(a, x + 0.002); cg.gain.linearRampToValueAtTime(0, x + 0.018); }
+    c.connect(cb); cb.connect(cg); cg.connect(out);
+    return d;
+  },
+});

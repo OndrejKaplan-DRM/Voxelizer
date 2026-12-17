@@ -140,7 +140,7 @@ class App {
     // globální klávesy
     if (actHit('debug')) this.ui.toggle('#dbg');
     if (actHit('help')) { if (document.getElementById('help').classList.contains('show')) back(this); else openPanel(this, '#help'); }
-    if (this.mode === 'world' && actHit('inv') && !(this.world && this.world.tour && this.world.tour.on)) {
+    if (this.mode === 'world' && actHit('inv') && !(this.world && ((this.world.tour && this.world.tour.on) || this.world.hunt))) {
       if (document.getElementById('inv').classList.contains('show')) back(this); else { this.ui.inventory(); openPanel(this, '#inv'); }
     }
     if (this.mode === 'editor' && hit('Tab') && !anyPanel()) this.ui.toggleEdPanel();   // Tab v Dílně = panel nástrojů (úzké okno)

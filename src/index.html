@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Voxelizer</title>
-<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu s realistickými výbuchy: v Ohnivé linii hasíš lesní požár náložemi, v Řetězové reakci jedním startem odpaluješ celou louku náloží. Sandbox s řekami, skalami, květinami, zvířaty a zvuky přírody, stavění z kostek, tekoucí voda, den a noc s hvězdami, přelet nad krajinou jako po mapě a Dílna na modelování z kostiček. 3D grafika WebGL z první osoby.">
+<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu s realistickými výbuchy: v Honu na Nafoukance hraješ 3D bombermana proti smyšleným nafukovacím populistům, v Ohnivé linii hasíš lesní požár náložemi, v Řetězové reakci odpaluješ louku náloží. Sandbox s řekami, zvířaty a zvuky přírody, stavění z kostek, přelet nad krajinou jako po mapě a Dílna na modelování. 3D grafika WebGL.">
 <style>
 :root { --bg: rgba(22,26,32,.92); --fg: #e8ecf2; --mut: #9aa6b6; --acc: #5cc8ff; --acc2: #ffb547; --bd: rgba(255,255,255,.12); }
 * { box-sizing: border-box; }
@@ -70,6 +70,18 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross, body:no
 .kbtn { min-width: 120px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--bd); background: #ffffff10; color: inherit; cursor: pointer; } .kbtn.on { background: var(--acc2); color: #000; }
 .rng { display: flex; gap: 8px; align-items: center; } .rng input { width: 180px; }
 #help table { border-collapse: collapse; } #help td { padding: 2px 10px 2px 0; vertical-align: top; } #help td:first-child { color: var(--acc2); white-space: nowrap; }
+#huntHud { display: none; position: fixed; left: 16px; top: 58px; z-index: 13; background: #0c1016d9; border: 1px solid #ffffff22; color: #eef2f6; border-radius: 10px; padding: 8px 12px; width: min(460px, calc(100vw - 32px)); font-size: 13px; pointer-events: none; }
+body.hunt #huntHud { display: block; } body.hunt #hotbar, body.hunt #cross, body.hunt #chainHud { display: none !important; }
+#hhTitle { font-weight: 700; margin-bottom: 4px; } #huntHud .bar { position: relative; height: 16px; background: #2a2f38; border-radius: 8px; overflow: hidden; margin: 4px 0; }
+#hhBar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #8a40ff, #ff3a8a); } #hhMeter { position: relative; padding-left: 8px; font-size: 12px; line-height: 16px; }
+#hhCurse { color: #ff9ad8; font-weight: 600; } #huntHud .tip { opacity: 0.65; font-size: 11.5px; margin-top: 4px; }
+#huntBubbles { position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden; } body:not(.hunt) #huntBubbles { display: none; }
+#huntBubbles .hb { position: absolute; left: 0; top: 0; max-width: 220px; background: #fffef6; color: #1a1a1a; border: 2px solid #1a1a1a; border-radius: 12px; padding: 5px 9px; font: 700 13px/1.25 system-ui, sans-serif; text-align: center; white-space: normal; }
+#huntBubbles .hb::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-top-color: #1a1a1a; }
+#huntCurse { position: fixed; inset: 0; pointer-events: none; z-index: 11; opacity: 0; transition: opacity 0.4s; }
+#huntCurse.on { opacity: 1; } #huntCurse.obracene, #huntCurse.panika { box-shadow: inset 0 0 160px 40px #b040ffaa; } #huntCurse.pomalu { box-shadow: inset 0 0 160px 40px #e8c04099; } #huntCurse.check { box-shadow: inset 0 0 90px 12px #20e0e066; }
+#huntEnd { display: none; position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 14; background: #0c1016ee; border: 2px solid #ff3a8a; color: #fff; border-radius: 14px; padding: 16px 20px; max-width: min(620px, calc(100vw - 32px)); font-size: 16px; text-align: center; pointer-events: none; }
+#huntEnd.show { display: block; } body:not(.hunt) #huntEnd { display: none; }
 #chainHud { display: none; position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 13; background: #160d06d9; border: 1px solid #ffa03055; color: #ffe2c0; border-radius: 10px; padding: 8px 12px; max-width: min(760px, calc(100vw - 32px)); font-size: 13px; text-align: center; pointer-events: none; }
 #chainHud.show { display: block; }
 body.tour #chainHud { display: none; }
@@ -167,6 +179,8 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <div id="hotbar"></div>
 <div id="cross"></div>
 <div id="chainHud"></div>
+<div id="huntHud"><div id="hhTitle"></div><div class="bar"><i id="hhBar"></i><span id="hhMeter"></span></div><div id="hhInfo"></div><div id="hhCurse"></div><div class="tip">levé tlačítko / E = bomba · pravé / Q = dálkové odpálení · myš = kamera · kolečko = přiblížit · Shift = běh</div></div>
+<div id="huntBubbles"></div><div id="huntCurse"></div><div id="huntEnd"></div>
 <div id="tourBar"><span id="tourInfo"></span><button id="tourAuto">🛩 Vyhlídkový let (mezerník)</button><button id="tourTilt">🔍 Miniatura (T)</button><button id="tourHere">🚶 Hráč sem (Enter)</button><button id="tourExit">✕ Zpět ke hráči (P)</button><div class="tip">táhni = posun · kolečko / R F = výška · pravé tlačítko / Q E = otočit · dvojklik = přeletět · WASD = posun · Shift = rychleji</div></div>
 <div id="hp"><div></div></div>
 <div id="death"><div><b>Zemřel jsi</b><br><span id="deathCause"></span><br><small id="deathHint">Klikni (nebo klepni) pro návrat na začátek</small></div></div>
@@ -186,6 +200,7 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
     <button id="mFire" class="prim big">🔥 Ohnivá linie – hra</button>
     <button id="mCont" class="big">▶ Pokračovat</button>
     <button id="mWorld" class="big">🌍 Svět – nový nebo uložený</button>
+    <button id="mHunt" class="big">🎯 Hon na Nafoukance (bomberman ve 3D)</button>
     <button id="mChain" class="big">🔗 Řetězová reakce (hlavolam s výbuchy)</button>
     <button id="mTour" class="big">🛩 Prohlídka krajiny (přelet jako mapa)</button>
     <button id="mEd" class="big">🧰 Dílna</button>
@@ -260,6 +275,13 @@ body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); 
 <tr><td>Svět</td><td>joystick vlevo = chůze (na okraji běh) · tažení prstem = rozhlížení · klepnutí = stavět / položit · podržení = kopat · tlačítka vpravo: skok, krčení, kopat, stavět, létání, TNT, velikost −/+, inventář, běh</td></tr>
 <tr><td>Dílna</td><td>1 prst = nástroj · 2 prsty = otáčet, roztáhnout = přiblížit, zakroutit = náklon · 3 prsty = posun · dvojí klepnutí = zaměřit · podržení = opačná akce · lišta vpravo: panel, ✋ ruka (1 prst otáčí), ◐ opak, zpět, znovu, výchozí pohled</td></tr>
 </table>
+<h3>Novinky 0.10.0 – Hon na Nafoukance</h3>
+<ul>
+<li><b>🎯 Hon na Nafoukance</b> (menu): bomberman ve 3D na louce. Nafoukanci jsou smyšlené nafukovací loutky narcistních populistů: vykřikují hesla, stavějí billboardy, rozdávají falešné sliby a jejich kampaně plní měřič manipulace. Propíchej je všechny dřív, než dojde na 100 %.</li>
+<li>Levé tlačítko nebo E = bomba, pravé nebo Q = dálkové odpálení (power-up), myš = kamera, kolečko = přiblížit, Shift = běh. Skákat se v Honu nedá.</li>
+<li>Překážky drží podle přetlaku: dřevěná bedna 100 kPa, cihlová zídka 300 kPa, betonový blok 900 kPa, žulový pomník nic nezničí. Za překážkou dostaneš jen čtvrtinu přetlaku – schovej se za zeď.</li>
+<li>Power-upy z trosek: +1 bomba, síla, rychlost, dálková rozbuška, kopnutí bomb, zdraví, ověřovač faktů (chrání před manipulací). Zlatá hvězda „Slib“ je past: obrátí ovládání.</li>
+</ul>
 <h3>Novinky 0.9.0</h3>
 <ul>
 <li><b>🔗 Řetězová reakce</b> (menu): odpal všechny nálože jedním startem. Relé = pravé tlačítko s TNT v ruce, G = odpálit (z 40 m a dál), Enter = další úroveň, Backspace = znovu, P = plán z výšky.</li>

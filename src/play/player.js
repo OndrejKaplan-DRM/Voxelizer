@@ -47,7 +47,7 @@ export class Player {
     if (this.fly) speed = this.running ? P.flyRun : P.fly;
     else if (this.inWater) speed = P.swim * (this.running ? 1.4 : 1);
     else if (this.crouch) speed = P.crouch;
-    else speed = this.running ? P.run : P.walk;
+    else speed = (this.running ? P.run : P.walk) * (this.speedK || 1);   // speedK: Hon (sprint 0,6×, zpomalení, power-up)
     const acc = this.fly || this.ground || this.inWater ? P.accG : P.accA;
     // horizontální rychlost k cíli
     const tx = wx * speed, tz = wz * speed;

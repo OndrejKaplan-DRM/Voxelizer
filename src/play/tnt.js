@@ -12,7 +12,7 @@ const _orange = new THREE.Color(1, 0.62, 0.3);
 export const BOOST = 10;
 import { SHARED } from '../render/voxmat.js';
 import { sfx, tinnitus } from '../audio/audio.js';
-import { blastInfo, overpressure, arrival, shockRadius, humanEffect, rng } from '../fx/blast.js';
+import { blastInfo, overpressure, arrival, shockRadius, humanEffect, rng, rangeAt } from '../fx/blast.js';
 import { WIND } from '../render/smoke.js';
 import { solidAt } from './physics.js';
 
@@ -151,6 +151,7 @@ export class Blasts {
     }
     this.flash = Math.max(light, this.flash - dt * 3);
     SHARED.flashI.value = this.flash;
+    if (wm.hunt) white *= 0.4;   // Hon: bomby padají často a z taktické kamery – záblesk ano, oslepení ne (pod mezí 0,75)
     // oslnění: silný záblesk (white > 0,75) oslepí na 0,4–1,2 s – bílá, pak přechod do ruda (přesvícená sítnice),
     // potom dosvit do oranžova, pod ním už je vidět ohnivá koule
     if (white > 0.75) { const h = 0.4 + 0.8 * (white - 0.75) / 0.25; if (h > this.blind) { this.blind = h; this.blindMax = h; } }
@@ -362,7 +363,11 @@ export class Blasts {
   }
   // čelo dorazilo k hráči: otřes, odhození, zranění (přetlak, úlomky, žár), pískání v uších
   hitPlayer(e, d) {
-    const wm = this.wm, pl = wm.player, h = humanEffect(d, e.W), I = e.I;
+    const wm = this.wm, pl = wm.player, I = e.I;
+    // Hon: za překážkou ~¼ přetlaku (vlna se ohne a zeslábne) → účinky jako ve vzdálenosti, kde je přetlak čtvrtinový
+    const sh = wm.hunt && wm.hunt.arena.shielded(e.x, e.z, pl.p.x, pl.p.z);
+    if (sh) d = Math.max(d, rangeAt(overpressure(d / I.k) * 0.25, e.W));
+    const h = humanEffect(d, e.W);
     const dir = pl.p.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(e.c).normalize();
     const s = Math.max(0, Math.log10(h.P / 0.3));
     wm.shake = Math.max(wm.shake, Math.min(7, s * s * 0.45));
@@ -374,9 +379,9 @@ export class Blasts {
     if (h.v > 0.8) { const v = Math.min(70, h.v); pl.v.addScaledVector(dir, v); pl.v.y += v * 0.3 + 1; pl.stun = Math.max(pl.stun || 0, Math.min(4, 0.4 + v / 6)); pl.ground = false; }
     let dmg = 0, cause = null;
     if (h.lung > 0) { dmg += h.lung * 100; cause = 'tlaková vlna (plíce)'; }
-    if (d < I.fireball.R * 1.05) { dmg += 120 * (1 - d / (I.fireball.R * 1.05)) + 40; cause = 'ohnivá koule'; }
+    if (d < I.fireball.R * 1.05 && !sh) { dmg += 120 * (1 - d / (I.fireball.R * 1.05)) + 40; cause = 'ohnivá koule'; }
     // úlomky: hustota zásahů ~ 1 na 56 m² na mezi dosahu, roste s (dosah / d)²
-    const lam = (0.7 / 56) * Math.pow(I.debrisMax / Math.max(1, d), 2) * (d < I.debrisMax ? 1 : 0);
+    const lam = (0.7 / 56) * Math.pow(I.debrisMax / Math.max(1, d), 2) * (d < I.debrisMax ? 1 : 0) * (sh ? 0.15 : 1);   // za krytem úlomky skoro nedoletí
     let hits = 0; { let L = Math.exp(-Math.min(lam, 30)), p = 1; do { hits++; p *= Math.random(); } while (p > L); hits--; }
     if (hits) { dmg += hits * (15 + Math.random() * 25); cause = cause || 'úlomky'; }
     if (dmg > 0) wm.hurt(dmg, cause);

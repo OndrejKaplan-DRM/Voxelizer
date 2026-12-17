@@ -52,6 +52,11 @@ export class UI {
       if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', false); W.tour.toggle(); this.menuState(); return; }
       const L = A.settings.lastWorld; this.hide('#menu'); A.wantTour = true; A.startWorld(L && L.type !== 'plocha' ? L.type : 'krajina', L ? L.seed : 1234);
     };
+    $('#mHunt').onclick = () => {
+      const W = A.world;
+      if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', true); else A.lock(); W.startHunt(1); this.menuState(); return; }
+      const L = A.settings.lastWorld; this.hide('#menu'); A.wantHunt = true; A.wantHuntLevel = 1; A.startWorld(L && L.type !== 'plocha' ? L.type : 'krajina', L ? L.seed : 1234);
+    };
     $('#mChain').onclick = () => {
       const W = A.world;
       if (W && !W.prewarm && !W.game && W.spawned) { closePanels(); if (A.mode !== 'world') A.setMode('world', true); else A.lock(); W.startChain(); this.menuState(); return; }
@@ -85,6 +90,7 @@ export class UI {
     else if (A.started) b.textContent = '▶ Zpět do Dílny';
     else if (L) b.textContent = `▶ Pokračovat: ${L.type === 'plocha' ? 'Plocha' : 'Krajina'}, semínko ${L.seed}`;
     else b.textContent = '▶ Začít v Dílně';
+    $('#mHunt').textContent = A.world && A.world.hunt ? '🎯 Ukončit Hon' : '🎯 Hon na Nafoukance (bomberman ve 3D)';
     $('#mChain').textContent = A.world && A.world.chain ? '🔗 Ukončit Řetězovou reakci' : '🔗 Řetězová reakce (hlavolam s výbuchy)';
     $('#mTour').textContent = A.world && A.world.tour && A.world.tour.on ? '🚶 Konec prohlídky – zpět ke hráči' : '🛩 Prohlídka krajiny (přelet jako mapa)';
   }

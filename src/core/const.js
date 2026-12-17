@@ -10,7 +10,7 @@ export const LEVELS = 10;             // úrovně detailu: L = 0..9, voxel VS·2
 export let PHYS_L = 3;
 export function setPhysL(L) { PHYS_L = L; }
 export const lvlSize = (L) => VS * (1 << L);
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 
 // typy materiálů (paleta → typ)
 export const M_AIR = 0, M_SOLID = 1, M_WATER = 2, M_GLASS = 3, M_LEAVES = 4, M_EMIT = 5;

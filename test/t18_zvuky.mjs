@@ -7,7 +7,9 @@ const SR = 48000, OUT = 'test/out/zvuky'; fs.mkdirSync(OUT, { recursive: true })
 // pásma (Hz) podle nahrávek druhů (kos 1,5–3 kHz, pěnkava 2–6 kHz, koňadra 3–5 kHz, kukačka ~0,5–0,8 kHz, puštík ~0,4–0,6 kHz (samice ~1,5 kHz),
 // cvrček polní 4–5 kHz, troubení jelena formanty 0,2–1,5 kHz, štěkání srnce ~0,5–1,5 kHz, kachna 1–2,5 kHz)
 const BAND = { kos: [1300, 3200], penkava: [2000, 6200], sykora: [2700, 5200], kukacka: [450, 820], datel: [700, 1700], vrana: [700, 3000], pustik: [350, 2000],
-  cvrcek: [4000, 5300], zaba: [300, 2900], bzz: [150, 1600], jelen: [150, 1600], srnec: [400, 1700], divocak: [100, 1000], liska: [500, 2700], kachna: [700, 2700] };
+  cvrcek: [4000, 5300], zaba: [300, 2900], bzz: [150, 1600], jelen: [150, 1600], srnec: [400, 1700], divocak: [100, 1000], liska: [500, 2700], kachna: [700, 2700],
+  // Hon: řeč přes megafon (pásmo 450–3 400 Hz), hvizd splasknutí, lusk prasknutí, jásot (formant „á“)
+  recnik: [400, 3500], recnice: [400, 3500], boss: [300, 3500], pisk: [240, 1000], prask: [60, 8000], jasot: [500, 3000] };
 const bad = [], R = {};
 function seeded(s) { return () => { s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) >>> 0; return ((s ^ (s >>> 14)) >>> 0) / 4294967296; }; }
 function domFreq(x, i0, N) {   // DFT s Hannovým oknem, krok 10 Hz do 8 kHz
