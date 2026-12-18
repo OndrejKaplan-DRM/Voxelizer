@@ -2,11 +2,11 @@ import { act, actHit } from '../ui/keymap.js';
 // Rozhraní „Svět“: procházení, stavění, kopání, výbuchy, razítko modelů z Dílny, den a noc, ukládání.
 import * as THREE from 'three';
 const _sq = new THREE.Quaternion(), _se = new THREE.Euler();
-import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey, ckeyX, ckeyY, ckeyZ } from '../core/const.js';
+import { VS, CS, M_WATER, M_GLASS, M_LEAVES, M_EMIT, ckey } from '../core/const.js';
 import { hash3 } from '../core/noise.js';
 const hash01 = (x, y, z) => hash3(x, y, z, 99);
 import { LodWorld } from '../core/lodworld.js';
-import { B, pal, hexOf, cssOf, N_BUILTIN, palCustomList, palRemap } from '../core/palette.js';
+import { B, pal, hexOf, cssOf, N_BUILTIN } from '../core/palette.js';
 import { WORLDS, heightAt, genChunk, dryNear, soundEnv } from '../world/gen.js';
 import { LodStreamer } from '../world/lodstream.js';
 import { makeVoxMaterial, SHARED } from '../render/voxmat.js';
@@ -35,9 +35,7 @@ import { raycast, boxHits, solidAt } from './physics.js';
 import { IN, key, hit } from '../ui/input.js';
 import { sfx, ambience, setListener } from '../audio/audio.js';
 import { LIB, modelVoxels, rotatedSize } from '../core/model.js';
-import * as store from '../core/store.js';
-import { rle, unrle } from '../core/store.js';
-import { CS3 } from '../core/const.js';
+import { saveWorld, loadWorld } from './worldsave.js';
 
 const BLOCKS = ['trava', 'hlina', 'kamen', 'pisek', 'prkna', 'kmen', 'listi', 'cihla', 'sklo', 'voda', 'lampa', 'mramor', 'strecha', 'zlato', 'snih', 'led', 'lava', 'krystal', 'tmavykamen', 'bridlice', 'oblak', 'bila', 'cerna', 'jehlici', 'kvet_r', 'kvet_z'];
 export const TOOLS = { tnt: { name: 'TNT (X střídá 50 / 400 / 3 200 kg)', icon: '🧨' }, bomb: { name: 'Malý výbuch (kouzlo)', icon: '💥' }, wand: { name: 'Hůlka světla', icon: '✨' } };
@@ -508,41 +506,9 @@ export class WorldMode {
     else if (e === 'swim') sfx('step.wet', pos, { vol: 0.35, rate: 0.7 });
     void m;
   }
-  // --- ukládání změn (jen upravené chunky) ---
-  async save() {
-    if (this.game) return;
-    this.saveT = 0; this.dirtySave = false;
-    const edits = [];
-    for (const [k, c] of this.world.edits) if (c.data) edits.push([k, rle(c.data)]);
-    const p = this.player;
-    await store.put('worlds', this.id, { v: 4, patch: this.lod.patchList(), pal: palCustomList(), type: this.type, seed: this.seed, edits, ops: this.lod.ops, t: this.sky.t, player: [p.p.x, p.p.y, p.p.z, p.yaw, p.pitch, p.fly ? 1 : 0], stock: this.stock, slots: this.slots, cubes: this.build.save(), eco: this.eco.save(), day: this.sky.day, at: Date.now() });
-  }
-  async load() {
-    const s = await store.get('worlds', this.id);
-    if (!s) return;
-    const remap = s.v >= 2 ? palRemap(s.pal) : null;
-    for (const [k, r] of s.edits || []) {
-      const cx = ckeyX(k), cy = ckeyY(k), cz = ckeyZ(k);
-      const c = this.world.ensure(cx, cy, cz); c.data = unrle(r, CS3);
-      if (remap) for (let i = 0; i < c.data.length; i++) { const v = c.data[i]; if (v && v < remap.length) c.data[i] = remap[v]; }
-      c.state = 2; c.edited = true; c.ver++;
-      this.world.edits.set(c.key, c); this.world.chunks.delete(c.key);   // vrátí se při streamování
-    }
-    this.lod.patchLoad(s.patch, remap);
-    this.build.load(s.cubes, remap);
-    if (s.eco) this.eco.load(s.eco); if (s.day != null) this.sky.day = s.day;
-    if (s.ops) { this.lod.ops = s.ops; for (const o of s.ops) this.lod.markRegen(o); this.stream.dirtySel = true; }
-    if (s.player) { const [x, y, z, yaw, pitch, fly] = s.player; this.player.p.set(x, y, z); this.player.yaw = yaw; this.player.pitch = pitch; this.player.fly = !!fly; this.loadedPlayer = true; }
-    if (s.t != null) this.sky.t = s.t;
-    if (s.slots) {
-      this.slots = s.slots;
-      // od 0.9.0 jsou nálože na „1“: starý uložený svět je tam přesune (ostatní sloty o jeden doprava)
-      const i = this.slots.findIndex((q) => q && q.k === 'tool' && q.id === 'tnt');
-      if (i !== 0) { const t = i > 0 ? this.slots.splice(i, 1)[0] : { k: 'tool', id: 'tnt', kg: 50 }; this.slots.unshift(t); this.slots.length = 9; }
-    }
-    if (s.stock) Object.assign(this.stock, s.stock);
-    this.app.ui && this.app.ui.hotbar();
-  }
+  // --- ukládání změn (jen upravené chunky): src/play/worldsave.js ---
+  save() { return saveWorld(this); }
+  load() { return loadWorld(this); }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render(r) { this.post.render(r, this.scene, this.camera, this.stream.drawList); }
   // automatické ostření: paprsek ze středu obrazu po krocích rostoucích se vzdáleností (první pevný voxel nebo voda),

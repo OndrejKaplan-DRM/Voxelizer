@@ -176,25 +176,56 @@ export class LodWorld {
   flush() {
     const b = this.box; if (!b) return; this.box = null;
     let [x0, y0, z0, x1, y1, z1] = b;
+    // hodnoty předchozí úrovně v obálce drží husté pole (−1 = neznámá): děti uvnitř obálky se čtou z něj (bez Map),
+    // děti na okraji z načteného chunku nebo dopočtem (cellF); chunk a jeho záplata se drží pro běh buněk v jednom chunku
+    let prev = null;
     for (let L = 1; L < LEVELS; L++) {
+      const qx = x0, qy = y0, qz = z0, qnx = x1 - x0 + 1, qny = y1 - y0 + 1, qnz = z1 - z0 + 1;
       x0 >>= 1; y0 >>= 1; z0 >>= 1; x1 >>= 1; y1 >>= 1; z1 >>= 1;
-      const W = this.levels[L], P = this.patch[L];
-      for (let Z = z0; Z <= z1; Z++) for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
-        const v = this.down(L, X, Y, Z); if (v < 0) continue;
-        const cx = Math.floor(X / CS), cy = Math.floor(Y / CS), cz = Math.floor(Z / CS);
-        const c = W.chunk(cx, cy, cz);
+      const W = this.levels[L], P = this.patch[L], nx = x1 - x0 + 1, ny = y1 - y0 + 1, nz = z1 - z0 + 1;
+      const pv = prev, cur = nx * ny * nz <= 1 << 22 ? new Int32Array(nx * ny * nz) : null;   // obří úprava: bez pole (paměť)
+      const get = (X, Y, Z) => {
+        if (pv) { const ix = X - qx, iy = Y - qy, iz = Z - qz; if (ix >= 0 && iy >= 0 && iz >= 0 && ix < qnx && iy < qny && iz < qnz) { const v = pv[ix + (iy + iz * qny) * qnx]; if (v >= 0) return v; } }
+        return this.cellF(L - 1, X, Y, Z);
+      };
+      let lk = null, lc = null, lm = null;
+      for (let Z = z0, n = 0; Z <= z1; Z++) for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++, n++) {
+        const v = this.down(L, X, Y, Z, get); if (cur) cur[n] = v; if (v < 0) continue;
+        const cx = Math.floor(X / CS), cy = Math.floor(Y / CS), cz = Math.floor(Z / CS), k = ckey(cx, cy, cz);
+        if (k !== lk) { lk = k; lc = W.chunks.get(k); lm = null; }
         const i = (X - cx * CS) + (Y - cy * CS) * CS + (Z - cz * CS) * CS2;
-        if (c && c.state === 2) { const old = c.data ? c.data[i] : c.uni; if (old === v) continue; W.set(X, Y, Z, v, true); c.edited = false; W.edits.delete(c.key); }
-        let m = P.get(ckey(cx, cy, cz)); if (!m) P.set(ckey(cx, cy, cz), m = new Map());
-        m.set(i, v);
+        if (lc && lc.state === 2) { const old = lc.data ? lc.data[i] : lc.uni; if (old === v) continue; W.set(X, Y, Z, v, true); lc.edited = false; W.edits.delete(lc.key); }
+        if (!lm) { lm = P.get(k); if (!lm) P.set(k, lm = new Map()); }
+        lm.set(i, v);
       }
+      prev = cur;
     }
   }
+  // hodnota buňky úrovně L pro přepočet úprav: načtený chunk; jinak záplata z tohoto přepočtu; jinak z 8 buněk úrovně L−1,
+  // a na L0 z upraveného nebo nově vygenerovaného chunku. Od 0.9.0 se kreslí nejjemněji L2/L3 a L1 se nenačítá – úprava
+  // se dřív zastavila na L1 a kreslená úroveň ji neviděla: postavené kostky po přepočtu streamování zmizely (oprava 0.10.0)
+  cellF(L, X, Y, Z) {
+    const v = this.cell(L, X, Y, Z); if (v >= 0) return v;
+    const cx = Math.floor(X / CS), cy = Math.floor(Y / CS), cz = Math.floor(Z / CS), i = (X - cx * CS) + (Y - cy * CS) * CS + (Z - cz * CS) * CS2;
+    if (L === 0) { const c = this.chunk0(cx, cy, cz); return !c ? -1 : c.data ? c.data[i] : c.uni; }
+    const m = this.patch[L].get(ckey(cx, cy, cz)); if (m && m.has(i)) return m.get(i);
+    // L1–L2: dopočet z 8 / 64 buněk L0 je levnější než generovat celý chunk (malé kopání u hráče); od L3 výš naopak
+    if (L >= 3) { const c = this.chunkL(L, cx, cy, cz); if (c) return c.data ? c.data[i] : c.uni; }
+    return this.down(L, X, Y, Z);
+  }
+  // chunk úrovně L ≥ 3 pro okraj přepočtu, když ho streamování nemá: vygenerovat hned (se záplatami) – levnější než
+  // dopočet z L0 (u úpravy 25 m od hráče 2× rychlejší); chunk, který se právě generuje ve workeru, se nechá být
+  chunkL(L, cx, cy, cz) {
+    const W = this.levels[L]; if (cy < W.cyMin || cy > W.cyMax || !this.gen) return null;
+    let c = W.chunks.get(ckey(cx, cy, cz)); if (c) return c.state === 2 ? c : null;
+    c = W.ensure(cx, cy, cz); const g = this.gen(L, cx, cy, cz); c.data = g.data || null; c.uni = g.uni || 0; c.state = 2; c.ver++; this.overlay(c);
+    return c;
+  }
   // zástupná hodnota buňky úrovně L z 8 buněk úrovně L−1 (většina pevných / voda / vzduch); -1 = data nejsou
-  down(L, X, Y, Z) {
+  down(L, X, Y, Z, get) {
     let solid = 0, water = 0, best = 0, bn = 0; const seen = [];
     for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const v = this.cell(L - 1, X * 2 + i, Y * 2 + j, Z * 2 + k);
+      const v = get ? get(X * 2 + i, Y * 2 + j, Z * 2 + k) : this.cellF(L - 1, X * 2 + i, Y * 2 + j, Z * 2 + k);
       if (v < 0) return -1;
       if (!v) continue;
       if (pal.mat[v] === M_WATER) { water++; continue; }

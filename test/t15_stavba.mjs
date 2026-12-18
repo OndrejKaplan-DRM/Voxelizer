@@ -1,6 +1,8 @@
 // Stavění „kostky cukru“: kostka na terénu je celá, nikde nevisí víc než o čtvrt hrany a do svahu se vnoří nejvýš o ¾;
 // kostka na kostce (nahoru i do strany, i jiné velikosti) sedí přesně v mřížce sousedky; řada na terénu drží patra
 // první kostky; překryv s kostkou ani s hráčem nejde; kostky se uloží se světem.
+// Kostky po přepočtu streamování (jemné chunky L0 se uvolní, zůstane kreslená úroveň 4–8 cm – do 0.9.0 tam úprava nedošla
+// a kostky zmizely). Uložení a znovu načtení světa (worldsave.js): voxely kostek, seznam kostek, poloha hráče a sloty.
 import { serve, open } from './h.mjs';
 const srv = await serve();
 const { browser, page, errs } = await open();
@@ -49,6 +51,28 @@ if (!(t.row.mode === 'row' && t.row.dy === 0 && t.row.dx === 0 && t.row.full ===
 if (!t.slope) bad.push('svah nenalezen'); else if (!(t.slope.full === 1 && t.slope.gap <= Math.max((t.slope.d > t.slope.b ? 0.4 : 0.25) * t.slope.b + u, t.slope.gap + t.slope.emb - 0.75 * t.slope.b + u) && t.slope.top >= u)) bad.push('kostka na svahu ' + JSON.stringify(t.slope));
 if (!t.overlap) bad.push('překryv kostek nehlídán'); if (t.onPlayer) bad.push('kostka do hráče');
 if (t.saved < 5) bad.push('uložené kostky ' + t.saved);
+// 8) přepočet streamování: kostky musí zůstat i bez jemných chunků L0
+const n0 = await page.evaluate(() => { const w = window.__vox.app.world; w.stream.dirtySel = true; return w.build.save().length; });
+for (let k = 0; k < 3; k++) { await page.evaluate(() => window.__vox.step(1 / 30, 20)); await page.waitForTimeout(200); for (let i = 0; i < 300; i++) { const ok = await page.evaluate(() => { const v = window.__vox; v.step(1 / 30, 2); return v.app.world.stats().pending === 0; }); if (ok) break; await page.waitForTimeout(60); } }
+R.resel = await page.evaluate((n0) => { const w = window.__vox.app.world; return { n0, n1: w.build.save().length, l0: w.lod.levels[0].chunks.size }; }, n0);
+if (!(R.resel.n1 === R.resel.n0 && R.resel.n0 >= 5)) bad.push('kostky po přepočtu streamování ' + JSON.stringify(R.resel));
+// 9) uložit, spustit svět znovu, porovnat
+const before = await page.evaluate(async () => {
+  const w = window.__vox.app.world, Rg = w.lod.ray, p = w.player.p;
+  w.slots[3] = { k: 'block', v: window.__vox.B.mramor };   // změněný slot se musí vrátit
+  const cubes = w.build.save(), cells = cubes.map(([x0, y0, z0, b]) => Rg.get(x0 + (b >> 1), y0 + (b >> 1), z0 + (b >> 1)));
+  await w.save();
+  return { cubes, cells, pl: [p.x, p.y, p.z], slot: JSON.stringify(w.slots[3]) };
+});
+await page.evaluate(() => { const a = window.__vox.app; a.startWorld('krajina', 4321); a.world.post.render = () => {}; });
+for (let i = 0; i < 900; i++) { const ok = await page.evaluate(() => { const v = window.__vox, w = v.app.world; v.step(1 / 30, 2); return !!(w.spawned && w.stats().pending === 0); }); if (ok) break; await page.waitForTimeout(60); }
+R.persist = await page.evaluate((b) => {
+  const w = window.__vox.app.world, Rg = w.lod.ray, p = w.player.p, cubes = w.build.save();
+  const cells = b.cubes.map(([x0, y0, z0, s]) => Rg.get(x0 + (s >> 1), y0 + (s >> 1), z0 + (s >> 1)));
+  return { n0: b.cubes.length, n1: cubes.length, sameCubes: JSON.stringify(cubes) === JSON.stringify(b.cubes), cellsOk: cells.filter((c, i) => c === b.cells[i] && c > 0).length,
+    loaded: !!w.loadedPlayer, dPl: +Math.hypot(p.x - b.pl[0], p.z - b.pl[2]).toFixed(2), slot: JSON.stringify(w.slots[3]) === b.slot };
+}, before);
+{ const q = R.persist; if (!(q.n1 === q.n0 && q.sameCubes && q.cellsOk === q.n0 && q.loaded && q.dPl < 0.5 && q.slot)) bad.push('uložení světa ' + JSON.stringify(q)); }
 const pe = errs.filter((e) => /PAGEERROR/.test(e)); if (pe.length) bad.push(pe[0]);
 console.log(JSON.stringify(R));
 await browser.close(); srv.close();

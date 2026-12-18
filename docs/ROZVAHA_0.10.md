@@ -35,6 +35,8 @@ Ondra (17. 12.): „Udělej z toho lov. Hon. S explozemi. Něco jako Dyna Blaste
 | robot, který se přenáší ke Nafoukancům a klade bomby | úroveň 1 za 24 s, úroveň 3 za 106 s (vůdce se 3 životy ~80 s) |
 | útěk před bombou na otevřeném poli 11 × 11 s pomníky | 3/3 běhy přežil, ušel 6–9 buněk |
 | stínění hráče 4 m od bomby | za žulovým pomníkem 6 % zdraví, bez krytu 100 % (smrt) |
+| postavené kostky po přepočtu streamování / po uložení a novém spuštění | 0.9.0: 3 → 0 / 6 → 0; 0.10.0: 3 → 3 / 6 → 6 (t15) |
+| cena úpravy na hlavním vlákně (sandbox; 0.9.0 → 0.10.0) | kostka 16 → 13–14 ms, kopání 28 → 20–35 ms, bomba u hráče 325 → 360–384 ms, bomba 25 m 285 → 310–379 ms |
 | zvířata 40–70 m od hráče (hrubý detail 0,64–1,28 m), vlk za kulhajícím zajícem | před opravou kroužil u „schodu“ 1,3 m a nedostihl ho (3/3 pokusy), po opravě ulovil za 2,6–2,8 s (2/2) |
 
 ## 4. Triky
@@ -44,7 +46,8 @@ Ondra (17. 12.): „Udělej z toho lov. Hon. S explozemi. Něco jako Dyna Blaste
 3. Sesedání do kráteru podle stejného profilu dna jako generátor (1 − (r/R)^2,5).
 4. Mapa nebezpečí = čas do výbuchu + přetlak v buňce, se stíněním a řetězením bomb; BFS s časem.
 5. Řeč bez slov: slabiky 5,5/s, formanty přeskakují mezi a/e/i/o/u, megafon = pásmo 450–3 400 Hz, tanh zkreslení a rezonance trychtýře.
-6. Zvířata na hrubém detailu: schod do dvou buněk je průchozí, když nalezený povrch leží do 1,5 buňky od výšky generátoru a ta stoupá mírně – rozliší „schod LOD“ od balvanu či koruny (ty nad terénem leží výš). Objížďka drží stranu (algoritmus „brouk“) a stranu změní až po 4 s marného obcházení.
+6. Přepočet úprav přes nenačtené úrovně: buňka chybějící úrovně se dopočte z jemnější (L1–L2 z 8 / 64 buněk L0), od 8 cm se chybějící chunk vygeneruje hned i se záplatami; mezivýsledky předchozí úrovně v obálce úpravy jsou v hustém poli, takže se děti uvnitř čtou bez Map.
+7. Zvířata na hrubém detailu: schod do dvou buněk je průchozí, když nalezený povrch leží do 1,5 buňky od výšky generátoru a ta stoupá mírně – rozliší „schod LOD“ od balvanu či koruny (ty nad terénem leží výš). Objížďka drží stranu (algoritmus „brouk“) a stranu změní až po 4 s marného obcházení.
 
 ## 5. Neověřeno
 
