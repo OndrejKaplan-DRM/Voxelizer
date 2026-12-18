@@ -1,5 +1,15 @@
 # Změny
 
+## 0.10.0 – 2026-12-18 · Hon na Nafoukance
+- **Nová hra Hon na Nafoukance** (menu 🎯): bomberman ve 3D na volné louce s taktickou kamerou ze 3. osoby a postavičkou pyrotechnika.
+- **Překážky s odolností podle přetlaku**: dřevěná bedna 100 kPa, cihlová zídka 300 kPa, betonový blok 900 kPa, žulový pomník nezničitelný; poškození se sčítá a tmavne, za překážkou ¼ přetlaku (stínění), při kráteru pod nimi překážky sesednou.
+- **Nafoukanci**: smyšlené nafukovací loutky narcistních populistů (Sliboň Velkohubý, Ego Zrcadlový, Křiklan Megafonský, Paní Polopravdová, Vůdce Maximus Ego) – hesla v bublinách, řeč přes megafon, billboardy, falešné sliby, megafonové vlny, polopravdivé návnady; před bombami utíkají podle mapy nebezpečí, prasknou nad 50 kPa (konfety, letáky, hlava uletí jako balonek).
+- Měřič manipulace (rally, hesla, billboardy), power-upy (+1 bomba, síla, rychlost, dálková rozbuška, kopnutí, zdraví, ověřovač faktů), prokletí (obrácené ovládání, zpomalení, panika), 3 životy, úrovně, skóre a rekordy.
+- Zvuky: řečník, řečnice a vůdce přes megafon, jásot davu, splasknutí, prasknutí.
+- Engine: háček kolizí `HOOK.solid`, `speedK` hráče, stínění účinků výbuchu na hráče v Honu, `forestAt` v generátoru.
+- **Oprava zvířat v dálce**: 30–70 m od hráče je načtený jen hrubý detail (buňky 0,64–1,28 m) a mírný svah v něm vypadá jako schody vysoké 1–2 buňky – vlci, lišky i zajíci u nich přešlapovali a kroužili. Schod, který leží na skutečném terénu (generátor) a ten stoupá mírně, už není překážka (`LodWorld.levelAt`); balvan nebo koruna stromu nad terénem překážkou zůstává. K tomu objížďka překážek, která drží zvolenou stranu (dřív se zvíře u balvanu točilo na místě). Vlk teď kulhajícího zajíce dostihne za ~3 s místo nikdy.
+- Test t21 (aréna, kolize, odolnost, stínění, útěk a prasknutí, sliby, power-upy, billboard, výhra, prohra, restart, menu, rozpočty).
+
 ## 0.9.0 – 2026-12-15 · Příroda, voda, zvířata, zvuky a dvě nové hry
 - **Na Ondrovo přání z 15. 12.**:
   - nejmenší voxel 2× větší (T460 8 cm, Vyvážená 4 cm, Kino 2 cm), bez jemné trávy;

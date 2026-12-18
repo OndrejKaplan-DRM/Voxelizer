@@ -86,6 +86,16 @@ export class LodWorld {
     }
     return -1;
   }
+  // úroveň, ze které by sample() vzal hodnotu (nejjemnější načtená v místě); -1 = nic načteno
+  levelAt(x, y, z) {
+    for (let L = 0; L < LEVELS; L++) {
+      const W = this.levels[L], cy = Math.floor((y >> L) / CS);
+      if (cy < W.cyMin || cy > W.cyMax) return L;
+      const c = W.chunks.get(ckey(Math.floor((x >> L) / CS), cy, Math.floor((z >> L) / CS)));
+      if (c && c.state === 2) return L;
+    }
+    return -1;
+  }
   // kolizní vzorek v souřadnicích úrovně PHYS_L
   // (když jemná úroveň v místě není načtená, ale je tam upravený chunk L0, vezme se z něj – úpravy pak platí i daleko od kamery)
   sampleP(x, y, z) {

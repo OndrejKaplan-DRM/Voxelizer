@@ -470,7 +470,10 @@ export class Animals {
       return;
     }
     if (a.flung > 0) { a.flung -= dt; a.x += a.vx * dt; a.z += a.vz * dt; a.y += a.bvy * dt; a.bvy -= 18 * dt; a.vx *= Math.exp(-1.5 * dt); a.vz *= Math.exp(-1.5 * dt); const gy = this.groundAt(a.x, a.z, a.y); if (gy != null && a.y <= gy) { a.y = gy; a.bvy = 0; a.vx *= 0.5; a.vz *= 0.5; } return; }
-    if (a.want != null) { const da = ang(a.want - a.yaw), tr = (a.st === 'flee' || a.st === 'hunt' || a.st === 'charge' ? 5 : 2.2) * dt; a.yaw += Math.max(-tr, Math.min(tr, da)); }
+    // objížďka (0.10.0): po vyhnutí se překážce drží zvíře chvíli směr podél ní (algoritmus „brouk“) – bez toho
+    // se u balvanů a skalisek točí na místě (cíl ho stáčí zpět do překážky)
+    if (a.det > 0) { a.det -= dt; const da = ang(a.detYaw - a.yaw); a.yaw += Math.max(-6 * dt, Math.min(6 * dt, da)); }
+    else if (a.want != null) { const da = ang(a.want - a.yaw), tr = (a.st === 'flee' || a.st === 'hunt' || a.st === 'charge' ? 5 : 2.2) * dt; a.yaw += Math.max(-tr, Math.min(tr, da)); }
     const target = (a.spd || 0) * (a.old ? 0.82 : 1) * (a.limp ? 0.55 : 1); a.v += (target - a.v) * Math.min(1, dt * (target > a.v ? 2.5 : 4));
     a.ph += dt * (a.v * (s.bird ? 1 : 3.2 / s.len) + (a.air ? 14 : 0));
     const sc = 0.5 + 0.5 * a.age;
@@ -484,6 +487,14 @@ export class Animals {
     if (a.v < 0.01) { a.blocked = 0; this.settle(a); return; }
     const reach = s.len * 0.5 * sc + 0.15, rise = (s.len < 0.5 ? 0.45 : a.sp === 'srnec' ? 1.1 : 0.9) * sc;
     const avoidWater = a.st !== 'drink' && !s.swim && a.shore == null;   // kdo je ve vodě, smí jí jít ven
+    // hrubý detail (0.10.0): dál od hráče je načtená jen hrubá úroveň (buňky 0,32–1,28 m) a mírný svah v ní vypadá jako
+    // schody vysoké 1–2 buňky. Schod, který leží na skutečném terénu (generátor) a ten stoupá mírně, není překážka –
+    // jinak zvířata v dálce přešlapují u „schodů“ LOD. Balvan nebo koruna stromu nad terénem překážkou zůstává.
+    const lv = this.lod.levelAt ? this.lod.levelAt(Math.floor(a.x / VS), Math.floor((a.y + 0.05) / VS), Math.floor(a.z / VS)) : 0;
+    const cs = VS * (1 << Math.max(0, lv)), coarse = cs > 0.1, T = this.wm.type, SD = this.wm.seed;
+    let h0 = null;
+    const terr = (x, z, g, lim) => { if (!coarse) return false; if (h0 == null) h0 = heightAt(T, SD, a.x, a.z); const h = heightAt(T, SD, x, z); return Math.abs(g - h) < cs * 1.5 + 0.1 && h - h0 < lim; };
+    const gnd = (x, z) => { const g = this.groundAt(x, z, a.y); return g != null || !coarse ? g : this.groundAt(x, z, a.y + cs * 2); };
     // volný směr: krok i sonda před čenichem bez zdi, srázu a (mimo útěk a pití) vody
     const free = (yaw) => {
       const nx = a.x + Math.sin(yaw) * a.v * dt, nz = a.z + Math.cos(yaw) * a.v * dt;
@@ -491,13 +502,17 @@ export class Animals {
       // neplavec ve vodě: plave u hladiny (hlava nad vodou), ne po dně; z vody vyleze i na vyšší břeh
       if (a.shore != null) { const wl = this.lvl(nx, nz), gb = this.groundAt(nx, nz, wl); if (gb == null || gb < wl - s.h * 0.5) return [nx, nz, wl - s.h * 0.5]; if (gb - a.y > rise * 1.6 + 0.1) return null; return [nx, nz, gb]; }
       const fx = a.x + Math.sin(yaw) * reach, fz = a.z + Math.cos(yaw) * reach;
-      const gy = this.groundAt(nx, nz, a.y); if (gy == null || gy - a.y > rise * 0.5 + 0.05) return null;
-      const gf = this.groundAt(fx, fz, a.y); if (gf == null || gf - a.y > rise || a.y - gf > 3) return null;
+      const gy = gnd(nx, nz); if (gy == null || (gy - a.y > rise * 0.5 + 0.05 && !terr(nx, nz, gy, rise * 0.5 + 0.05))) return null;
+      const gf = gnd(fx, fz); if (gf == null || a.y - gf > 3 || (gf - a.y > rise && !terr(fx, fz, gf, rise))) return null;
       if (avoidWater && this.wet(fx, gf, fz)) return null;
       return [nx, nz, gy];
     };
     let r = free(a.yaw);
-    if (!r) for (const d of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6]) { const y = a.yaw + d * (a.id % 2 ? 1 : -1); r = free(y); if (r) { a.yaw = y; break; } }
+    if (!r) {
+      // strana objížďky se drží (jinak by zvíře střídalo strany); po 4 s marného obcházení zkusí druhou
+      if (a.detSide == null || (a.blocked || 0) > 4) { a.detSide = a.detSide == null ? (a.id % 2 ? 1 : -1) : -a.detSide; a.blocked = 0; }
+      for (const d of [0.6, 1.2, 1.9, 2.6, -0.6, -1.2]) { const y = a.yaw + d * a.detSide; r = free(y); if (r) { a.yaw = y; a.detYaw = y; a.det = a.st === 'hunt' || a.st === 'flee' ? 0.45 : 0.8; break; } }
+    } else if (a.det <= 0 && a.detSide != null && (a.detT = (a.detT || 0) + dt) > 3) { a.detSide = null; a.detT = 0; }
     if (!r) { a.blocked = (a.blocked || 0) + dt; a.v *= 0.3; a.tm = Math.min(a.tm, 0.3); return; }
     a.blocked = 0; const [nx, nz, gy] = r; a.x = nx; a.z = nz;
     if (gy < a.y - 0.6) { a.vy -= 20 * dt; a.y = Math.max(gy, a.y + a.vy * dt); } else { a.y = gy; a.vy = 0; }

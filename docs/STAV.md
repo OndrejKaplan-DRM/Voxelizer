@@ -1,3 +1,19 @@
+# Stav – 2026-12-18 (verze 0.10.0, větev v0.10-hon)
+
+Zadání Ondry (17. 12.): „Udělej z toho lov. Hon. S explozemi. Něco jako Dyna Blaster nebo Atomic Bomberman, ale ve 3D a na volném prostranství, kde jsou zničitelné překážky s různou úrovní rezistence. Nepřátelé ať jsou narcističtí populističtí vůdci, co plánují masové manipulační kampaně a vykřikují populistická hesla.“
+
+Hotovo: hra Hon na Nafoukance (podrobně docs/ROZVAHA_0.10.md, CHANGELOG.md).
+- Kód: src/game/hunt.js (hra, bomby, power-upy, prokletí, kamera, HUD), src/game/hunt_arena.js (mřížka, překážky, kolize, stínění), src/game/hunt_leaders.js (Nafoukanci, AI, hesla, prasknutí), src/play/avatar.js (postavička), hlasy v src/audio/voices.js.
+- Napojení: worldmode.startHunt / this.hunt (kamera, klávesy, vstup, respawn), tnt.js (onDetonate, stínění hráče, menší oslnění), physics.js HOOK.solid, player.speedK.
+- Nafoukanci jsou smyšlení (jména, podoba, hesla); žádná skutečná osoba ani strana.
+- Oprava zvířat (našla ji regrese t7): 30–70 m od hráče je jen hrubý detail (0,64–1,28 m) a svah v něm tvoří schody 1–2 buňky; zvířata u nich kroužila. Teď je schod na skutečném terénu (heightAt) průchozí, objížďka drží stranu. t7 se dřív „spoléhal“ na nenačtenou zem (dávka 90 snímků bez předání řízení workerům → výška z generátoru); nově krokuje po 10 snímcích, louku hledá znovu po načtení a divočákovi vybírá rovný přístup.
+
+Měření: CPU Honu ~0,03 ms/snímek, 33 volání kreslení, ~100 k △ v aréně; nečinný hráč prohraje úroveň 1 za ~5 min, úroveň 3 za ~3 min; útěk před bombou 3/3; stínění za pomníkem 6 % vs 100 %.
+
+Neověřeno: hraní člověkem (tempo, kamera, obtížnost), dotyk, skutečná GPU, poslech hlasů.
+
+---
+
 # Stav – 2026-12-15 (verze 0.9.0, větev v0.9-priroda)
 
 Zadání Ondry (15. 12., po zkoušce 0.8.0 na T460: 55 FPS, 5,2 ms CPU): jemná tráva pryč a 2× větší nejmenší voxel; žádné „hraní mrtvého“; skok 2× výš; stavění jako kostky cukru (zapuštění do terénu); TNT na 1; rychlejší sprint; masivnější ohnivá koule; zvuky přírody; 20+ přírodních objektů (skály, řeky, údolí, vrstevnice, keře, květiny); rozostření jako kamera; obloha (mraky, paprsky, slunce, měsíc, hvězdy); vyzkoušet zoom a pohyb; další hry s výbuchy a ohněm; zvířata se vším (věk, pohlaví, chování, populace, dravec–kořist) a ověřit zrychlenou simulací; tekoucí voda; prohlídka krajiny jako v Planetce 8; varování „Workery nejdou“ v náhledu.
