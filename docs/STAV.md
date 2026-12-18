@@ -11,6 +11,8 @@ Hotovo: hra Hon na Nafoukance (podrobně docs/ROZVAHA_0.10.md, CHANGELOG.md).
 
 Měření: CPU Honu ~0,03 ms/snímek, 33 volání kreslení, ~100 k △ v aréně; nečinný hráč prohraje úroveň 1 za ~5 min, úroveň 3 za ~3 min; útěk před bombou 3/3; stínění za pomníkem 6 % vs 100 %.
 
+Testy: u_fire, t1–t21 OK na finálním buildu (2026-12-18); t7 3/3, t15 s novou kontrolou přepočtu streamování a uložení → načtení.
+
 Neověřeno: hraní člověkem (tempo, kamera, obtížnost), dotyk, skutečná GPU, poslech hlasů.
 
 ---
