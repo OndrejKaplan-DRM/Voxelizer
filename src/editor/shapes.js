@@ -1,7 +1,8 @@
+import { VS } from '../core/const.js';
 // Generátory tvarů pro Dílnu. put(x,y,z,v) – souřadnice ve voxelech modelu, (cx,cy,cz) = střed/pata.
 import { B, colorIndex } from '../core/palette.js';
 import { M_GLASS } from '../core/const.js';
-import { growTree } from '../world/trees.js';
+import { growTree, treePrims } from '../world/trees.js';
 import { rng } from '../core/noise.js';
 
 export const GENS = {
@@ -48,7 +49,12 @@ export function runGen(name, p, put, cx, cy, cz, col) {
     const a = p.a | 0;
     for (let y = 0; y < a / 2; y++) { const h = (a >> 1) - y; for (let z = -h; z < h; z++) for (let x = -h; x < h; x++) put(cx + x, cy + y, cz + z, col); }
   } else if (name === 'strom') {
-    growTree((x, y, z, v, onlyAir) => put(x, y, z, v, onlyAir), cx, cy, cz, p.druh, p.seme | 0, (p.variabilita ?? 35) / 100);
+    // měřítko voxelu tak, aby se strom vešel do mřížky (násobky 5 cm); vrací velikost voxelu modelu
+    const N = p._N || 128, vr = (p.variabilita ?? 35) / 100;
+    const H = treePrims(0, 0, 0, p.druh, p.seme | 0, vr).H;
+    const vs = Math.max(VS, Math.ceil(H / (N * 0.85) / VS) * VS);
+    growTree((x, y, z, v, onlyAir) => put(x, y, z, v, onlyAir), cx, cy, cz, p.druh, p.seme | 0, vr, vs);
+    return { vs };
   } else if (name === 'saturn') {
     const r = +p.r, ri = Math.ceil(r), tilt = (p.sklon || 0) * Math.PI / 180, ct = Math.cos(tilt), st = Math.sin(tilt);
     const bands = [0xe3c58f, 0xd9b27a, 0xc99b62, 0xeed7a6, 0xb9894f].map((h) => colorIndex(h));

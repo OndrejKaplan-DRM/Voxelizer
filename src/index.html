@@ -2,9 +2,9 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Voxelizer</title>
-<meta name="claude:search" content="Voxelový sandbox v prohlížeči ve stylu Minecraftu se dvěma rozhraními. V Dílně se modelují objekty z barevných kostiček a generátory tvarů (stromy, koule, torus, Saturn, kašna, domek); ve Světě se prochází, plave, létá, kope a staví v nekonečné krajině s lesy, jezery, jeskyněmi a dnem i nocí. Pohled z první osoby, 3D grafika WebGL.">
+<meta name="claude:search" content="Voxelová hra v prohlížeči ve stylu Minecraftu s realistickými výbuchy: v Honu na Nafoukance hraješ 3D bombermana proti smyšleným nafukovacím populistům, v Ohnivé linii hasíš lesní požár náložemi, v Řetězové reakci odpaluješ louku náloží. Sandbox s řekami, zvířaty a zvuky přírody, stavění z kostek, přelet nad krajinou jako po mapě a Dílna na modelování. 3D grafika WebGL.">
 <style>
 :root { --bg: rgba(22,26,32,.92); --fg: #e8ecf2; --mut: #9aa6b6; --acc: #5cc8ff; --acc2: #ffb547; --bd: rgba(255,255,255,.12); }
 * { box-sizing: border-box; }
@@ -21,10 +21,14 @@ input, select { background: #1b2027; color: var(--fg); border: 1px solid var(--b
 #logo b { color: var(--acc); }
 #ver { color: var(--mut); font-size: 11px; }
 .tab { font-weight: 600; padding: 6px 14px; }
+.ibtn { padding: 4px 9px; font-size: 15px; line-height: 1; } #edBtn { display: none; } body.edHide #edPanel { display: none; } body.edHide #edHint { left: 10px; }
+@media (max-width: 820px) { body[data-mode=editor] #edBtn { display: inline-block; } }
+#menu { min-width: min(460px, 94vw); text-align: center; } .mtitle { font-size: 34px; font-weight: 800; letter-spacing: .5px; } .mtitle b { color: var(--acc); } #mver { font-size: 13px; color: var(--mut); font-weight: 400; }
+.msub { color: var(--mut); margin: 2px 0 14px; } .mgrid { display: flex; flex-direction: column; gap: 7px; margin: 0 auto; max-width: 340px; } .mgrid button { text-align: left; }
 #fps { margin-left: auto; color: var(--mut); font-variant-numeric: tabular-nums; }
 #edPanel { position: fixed; top: 46px; left: 8px; bottom: 8px; width: 300px; overflow-y: auto; background: var(--bg); border: 1px solid var(--bd); border-radius: 10px; padding: 6px 10px 12px; z-index: 10; }
 body:not([data-mode=editor]) #edPanel, body:not([data-mode=editor]) #edHint { display: none; }
-body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { display: none; }
+body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross, body:not([data-mode=world]) #gHud, body:not([data-mode=world]) #gMap { display: none !important; }
 #edPanel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--mut); margin: 12px 0 6px; }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; }
@@ -49,6 +53,7 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 .slot .cube { width: 28px; height: 28px; border-radius: 4px; box-shadow: inset -6px -6px 0 #0004, inset 4px 4px 0 #fff3; }
 .slot .ico { font-size: 24px; }
 .slot .lbl { position: absolute; bottom: 1px; left: 2px; right: 2px; font-size: 9px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.slot.empty { opacity: .45; } #inv .slot { width: 56px; height: 56px; }
 .slot .num { position: absolute; top: 1px; left: 4px; font-size: 10px; color: #fffa; }
 #cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; z-index: 6; }
 #cross::before, #cross::after { content: ""; position: absolute; background: #fffd; mix-blend-mode: difference; }
@@ -61,8 +66,31 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 #inv .ig { display: flex; flex-wrap: wrap; gap: 4px; }
 #inv h4 { margin: 10px 0 4px; color: var(--mut); font-weight: 600; }
 .setrow { display: flex; justify-content: space-between; gap: 14px; align-items: center; margin: 8px 0; }
+#settings { max-height: 86vh; overflow-y: auto; min-width: 520px; } #setBody h3 { font-size: 14px; margin: 16px 0 4px; }
+.kbtn { min-width: 120px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--bd); background: #ffffff10; color: inherit; cursor: pointer; } .kbtn.on { background: var(--acc2); color: #000; }
 .rng { display: flex; gap: 8px; align-items: center; } .rng input { width: 180px; }
 #help table { border-collapse: collapse; } #help td { padding: 2px 10px 2px 0; vertical-align: top; } #help td:first-child { color: var(--acc2); white-space: nowrap; }
+#huntHud { display: none; position: fixed; left: 16px; top: 58px; z-index: 13; background: #0c1016d9; border: 1px solid #ffffff22; color: #eef2f6; border-radius: 10px; padding: 8px 12px; width: min(460px, calc(100vw - 32px)); font-size: 13px; pointer-events: none; }
+body.hunt #huntHud { display: block; } body.hunt #hotbar, body.hunt #cross, body.hunt #chainHud { display: none !important; }
+#hhTitle { font-weight: 700; margin-bottom: 4px; } #huntHud .bar { position: relative; height: 16px; background: #2a2f38; border-radius: 8px; overflow: hidden; margin: 4px 0; }
+#hhBar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #8a40ff, #ff3a8a); } #hhMeter { position: relative; padding-left: 8px; font-size: 12px; line-height: 16px; }
+#hhCurse { color: #ff9ad8; font-weight: 600; } #huntHud .tip { opacity: 0.65; font-size: 11.5px; margin-top: 4px; }
+#huntBubbles { position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden; } body:not(.hunt) #huntBubbles { display: none; }
+#huntBubbles .hb { position: absolute; left: 0; top: 0; max-width: 220px; background: #fffef6; color: #1a1a1a; border: 2px solid #1a1a1a; border-radius: 12px; padding: 5px 9px; font: 700 13px/1.25 system-ui, sans-serif; text-align: center; white-space: normal; }
+#huntBubbles .hb::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-top-color: #1a1a1a; }
+#huntCurse { position: fixed; inset: 0; pointer-events: none; z-index: 11; opacity: 0; transition: opacity 0.4s; }
+#huntCurse.on { opacity: 1; } #huntCurse.obracene, #huntCurse.panika { box-shadow: inset 0 0 160px 40px #b040ffaa; } #huntCurse.pomalu { box-shadow: inset 0 0 160px 40px #e8c04099; } #huntCurse.check { box-shadow: inset 0 0 90px 12px #20e0e066; }
+#huntEnd { display: none; position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 14; background: #0c1016ee; border: 2px solid #ff3a8a; color: #fff; border-radius: 14px; padding: 16px 20px; max-width: min(620px, calc(100vw - 32px)); font-size: 16px; text-align: center; pointer-events: none; }
+#huntEnd.show { display: block; } body:not(.hunt) #huntEnd { display: none; }
+#chainHud { display: none; position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 13; background: #160d06d9; border: 1px solid #ffa03055; color: #ffe2c0; border-radius: 10px; padding: 8px 12px; max-width: min(760px, calc(100vw - 32px)); font-size: 13px; text-align: center; pointer-events: none; }
+#chainHud.show { display: block; }
+body.tour #chainHud { display: none; }
+#tourBar { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 14; background: #0b0f14cc; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; max-width: calc(100vw - 32px); font-size: 13px; }
+body.tour #tourBar { display: flex; }
+body.tour #hotbar, body.tour #cross, body.tour #clickPlay { display: none !important; }
+#tourBar .tip { flex-basis: 100%; text-align: center; opacity: 0.7; font-size: 12px; }
+#tourBar button { min-height: 36px; }
+#tourInfo { opacity: 0.85; margin-right: 6px; }
 #clickPlay, #loading { position: fixed; inset: 0; display: none; place-items: center; z-index: 15; background: #0006; cursor: pointer; font-size: 20px; text-align: center; }
 #clickPlay.show, #loading.show { display: grid; }
 #loading { cursor: default; background: #000a; }
@@ -72,56 +100,217 @@ body:not([data-mode=world]) #hotbar, body:not([data-mode=world]) #cross { displa
 .toast { background: #14202cf0; border: 1px solid #2d8bd0; padding: 7px 14px; border-radius: 8px; transition: opacity .5s; }
 .toast.out { opacity: 0; }
 .big { font-size: 15px; padding: 9px 18px; }
+
+/* Ohnivá linie */
+#gHud { position: fixed; top: 46px; left: 10px; display: none; z-index: 12; background: #0c0f13c8; border: 1px solid var(--bd); border-radius: 10px; padding: 8px 11px; min-width: 190px; pointer-events: none; font-variant-numeric: tabular-nums; }
+#gHud.show { display: block; } #gHud .r { display: flex; gap: 10px; align-items: center; margin: 2px 0; } #gHud b { color: var(--acc2); }
+#ghWind { display: inline-block; font-size: 20px; line-height: 1; transition: transform .25s; }
+#ghHot { display: none; color: #ff8a5c; font-weight: 700; } #ghHot.show { display: block; }
+#ghFc { color: var(--mut); font-size: 11px; }
+#gMap { position: fixed; top: 46px; right: 10px; width: 200px; height: 200px; display: none; z-index: 12; border-radius: 10px; border: 1px solid var(--bd); image-rendering: pixelated; pointer-events: none; }
+#gMap.show { display: block; }
+body:not(.game) .tb.gOnly, body.game .tb.sOnly { display: none !important; }
+#fireMenu { min-width: min(520px, 94vw); } .fmItem { width: 100%; text-align: left; margin: 4px 0; display: block; } .fmItem b { font-size: 15px; } .fmStars { float: right; color: var(--acc2); }
+.fmSub { color: var(--mut); font-size: 12px; margin-top: 2px; }
+#fireBrief { max-width: min(620px, 94vw); } #fbText { font-size: 14px; line-height: 1.45; } #fbTips { color: #cfd7e2; font-size: 13px; padding-left: 18px; } #fbFacts { color: var(--acc2); font-size: 12px; margin: 8px 0; }
+#fireEnd table { width: 100%; border-collapse: collapse; margin: 8px 0; } #fireEnd td { padding: 4px 6px; border-bottom: 1px solid var(--bd); } #fireEnd td:last-child { text-align: right; font-variant-numeric: tabular-nums; } #fireEnd tr.tot td { font-weight: 800; color: var(--acc2); border-bottom: 0; font-size: 16px; }
+#bench { max-width: min(560px, 94vw); } .tricks { font-size: 12.5px; line-height: 1.4; padding-left: 20px; max-width: 760px; } .tricks li { margin: 4px 0; } #benchOut { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; background: #0008; padding: 8px; border-radius: 6px; max-height: 50vh; overflow: auto; }
+body[data-touch="1"] #gMap { width: 120px; height: 120px; } body[data-touch="1"] #gHud { font-size: 11px; min-width: 0; }
+#hp { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); width: 220px; height: 7px; border-radius: 4px; background: #0008; display: none; z-index: 10; overflow: hidden; }
+#hp.show { display: block; } #hp > div { height: 100%; background: linear-gradient(90deg, #c0392b, #e67e22); width: 100%; }
+#death { position: fixed; inset: 0; display: none; place-items: center; background: radial-gradient(#5a0d0d88, #1a0000e0); z-index: 16; text-align: center; font-size: 18px; pointer-events: none; }
+#death.show { display: grid; } #death b { font-size: 34px; color: #ff8a7a; } #death small { color: #ddd; }
+body[data-touch="1"] #hp { bottom: 60px; }
+/* ---- dotyk ---- */
+#touchW, #touchE { display: none; }
+body[data-touch="1"][data-mode=world] #touchW { display: block; }
+body[data-touch="1"][data-mode=editor] #touchE { display: flex; }
+body[data-touch="1"] #c { touch-action: none; }
+body[data-touch="1"] #clickPlay { display: none !important; }
+.tstick { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(76px + env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: #ffffff14; border: 2px solid #ffffff30; z-index: 11; touch-action: none; }
+.tstick .knob { position: absolute; left: 41px; top: 41px; width: 50px; height: 50px; border-radius: 50%; background: #ffffff55; border: 2px solid #fff8; pointer-events: none; }
+.tpad { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 52px); gap: 7px; z-index: 11; }
+.tb { width: 52px; height: 52px; border-radius: 50%; font-size: 22px; line-height: 1; padding: 0; background: #12161cb0; border: 2px solid #ffffff38; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tb.on { background: #1f6fa8d0; border-color: var(--acc); }
+.tpad .tb[data-id=m0], .tpad .tb[data-id=m2] { background: #3a2a14c0; }
+#touchE { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 8px; z-index: 12; }
+body[data-touch="1"] #edHint { display: none; }
+body[data-touch="1"] .slot { width: 42px; height: 42px; } body[data-touch="1"] .slot .cube { width: 22px; height: 22px; } body[data-touch="1"] .slot .ico { font-size: 19px; }
+body[data-touch="1"] #hotbar { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 3px; padding: 4px; }
+/* úzká obrazovka: panel Dílny jako vysouvací zásuvka, menší horní lišta, nastavení na šířku obrazovky */
+@media (max-width: 820px) {
+  #edPanel { width: min(300px, 86vw); transform: translateX(-110%); transition: transform .2s; z-index: 25; }
+  body.edOpen #edPanel { transform: none; }
+  #edHint { left: 10px; }
+  #top { gap: 4px; padding: 0 6px; } #top button { padding: 4px 7px; } #logo span, #fps { display: none; }
+  #settings { min-width: 0; width: 94vw; } .setrow { flex-wrap: wrap; } .rng input { width: 130px; }
+  .center { max-height: 82vh; }
+}
+@media (max-width: 480px) {
+  body[data-touch="1"] .slot { width: 34px; height: 34px; } body[data-touch="1"] .slot .cube { width: 18px; height: 18px; } body[data-touch="1"] .slot .ico { font-size: 16px; } .slot .lbl { font-size: 8px; }
+  .tstick { width: 112px; height: 112px; bottom: calc(60px + env(safe-area-inset-bottom)); } .tstick .knob { left: 31px; top: 31px; }
+  .tpad { grid-template-columns: repeat(2, 46px); gap: 6px; bottom: calc(60px + env(safe-area-inset-bottom)); } .tb { width: 46px; height: 46px; font-size: 19px; }
+  #top .tab, #top button { font-size: 12px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .tpad { grid-template-columns: repeat(5, 44px); gap: 5px; bottom: calc(8px + env(safe-area-inset-bottom)); } .tb { width: 44px; height: 44px; font-size: 18px; }
+  .tstick { width: 112px; height: 112px; bottom: calc(10px + env(safe-area-inset-bottom)); } .tstick .knob { left: 31px; top: 31px; }
+  body[data-touch="1"] #hotbar { top: 42px; bottom: auto; } body[data-touch="1"] #toasts { top: 92px; }
+  #touchE { flex-direction: row; top: auto; bottom: 8px; transform: none; }
+}
 </style>
 </head>
 <body data-mode="editor">
 <canvas id="c" tabindex="0"></canvas>
 <div id="top">
+  <button id="menuBtn" class="ibtn" title="Menu (Esc)">☰</button>
   <div id="logo"><b>Voxel</b>izer <span id="ver"></span></div>
+  <button id="edBtn" class="ibtn" title="Panel nástrojů Dílny (Tab)">🧰</button>
   <button class="tab" id="tabEd">Dílna</button>
   <button class="tab" id="tabWorld">Svět</button>
   <button id="btnSet">Nastavení</button>
   <button id="btnHelp">Nápověda</button>
   <span id="fps"></span>
+  <button id="fsBtn" class="ibtn" title="Celá obrazovka (F11)">⛶</button>
+  <button id="quitBtn" class="ibtn" title="Uložit a ukončit">⏻</button>
 </div>
 <div id="edPanel"></div>
-<div id="edHint">Levé tlačítko = nástroj · pravé tažení = otáčet · prostřední = posun · kolečko = přiblížit · Ctrl+Z zpět · Tab = přepnout na Svět</div>
+<div id="edHint">Levé = nástroj · pravé klepnutí = opak nástroje · pravé tažení, šipky, WASD = otáčet (Q/E náklon) · kolečko = přiblížit · dvojklik = zaměřit · Home = výchozí pohled · Tab = Svět</div>
 <div id="hotbar"></div>
 <div id="cross"></div>
+<div id="chainHud"></div>
+<div id="huntHud"><div id="hhTitle"></div><div class="bar"><i id="hhBar"></i><span id="hhMeter"></span></div><div id="hhInfo"></div><div id="hhCurse"></div><div class="tip">levé tlačítko / E = bomba · pravé / Q = dálkové odpálení · myš = kamera · kolečko = přiblížit · Shift = běh</div></div>
+<div id="huntBubbles"></div><div id="huntCurse"></div><div id="huntEnd"></div>
+<div id="tourBar"><span id="tourInfo"></span><button id="tourAuto">🛩 Vyhlídkový let (mezerník)</button><button id="tourTilt">🔍 Miniatura (T)</button><button id="tourHere">🚶 Hráč sem (Enter)</button><button id="tourExit">✕ Zpět ke hráči (P)</button><div class="tip">táhni = posun · kolečko / R F = výška · pravé tlačítko / Q E = otočit · dvojklik = přeletět · WASD = posun · Shift = rychleji</div></div>
+<div id="hp"><div></div></div>
+<div id="death"><div><b>Zemřel jsi</b><br><span id="deathCause"></span><br><small id="deathHint">Klikni (nebo klepni) pro návrat na začátek</small></div></div>
 <div id="dbg"></div>
 <div id="toasts"></div>
-<div id="clickPlay"><div>Klikni pro hraní<br><span style="font-size:13px;color:#bbb">E inventář · H nápověda · Esc uvolní myš · Tab Dílna</span></div></div>
+<div id="clickPlay"><div>Klikni pro hraní<br><span style="font-size:13px;color:#bbb">Tab / E inventář · Alt (podržet) volná myš · Esc menu · F1 ovládání · F2 Dílna</span></div></div>
 <div id="loading"><div>Generuji svět…</div></div>
+<div id="gHud"><div class="r"><span id="ghWind" title="vítr vůči pohledu">⬆</span><span id="ghWindT"></span><span id="ghRain"></span></div>
+  <div class="r"><span id="ghCab"></span><span id="ghForest"></span><span id="ghAni"></span></div><div class="r"><span id="ghBurn"></span></div>
+  <div id="ghHot">Horko! Ustup do spáleniště.</div><div id="ghFc"></div></div>
+<canvas id="gMap" width="160" height="160"></canvas>
+
+<div id="menu" class="panel center">
+  <div class="mtitle"><b>Voxel</b>izer <span id="mver"></span></div>
+  <div class="msub">Ohnivá linie · Svět z voxelů · Dílna modelů</div>
+  <div class="mgrid">
+    <button id="mFire" class="prim big">🔥 Ohnivá linie – hra</button>
+    <button id="mCont" class="big">▶ Pokračovat</button>
+    <button id="mWorld" class="big">🌍 Svět – nový nebo uložený</button>
+    <button id="mHunt" class="big">🎯 Hon na Nafoukance (bomberman ve 3D)</button>
+    <button id="mChain" class="big">🔗 Řetězová reakce (hlavolam s výbuchy)</button>
+    <button id="mTour" class="big">🛩 Prohlídka krajiny (přelet jako mapa)</button>
+    <button id="mEd" class="big">🧰 Dílna</button>
+    <button id="mSet" class="big">⚙ Nastavení</button>
+    <button id="mHelp" class="big">⌨ Ovládání a nápověda</button>
+    <button id="mBench" class="big">⏱ Benchmark (kapacita FPS)</button>
+    <button id="mEko" class="big">🦌 Ekosystém (populace v čase)</button>
+    <button id="mFs" class="big" data-fs>⛶ Celá obrazovka</button>
+    <button id="mQuit" class="big">⏻ Uložit a ukončit</button>
+  </div>
+  <div class="info" id="mInfo">Esc = o krok zpět · Alt (podržet) = volná myš ve hře · Tab / E = inventář</div>
+</div>
+<div id="quit" class="panel center"><h2>Uloženo</h2><div class="info" style="font-size:14px">Svět i knihovna modelů jsou uložené v tomto prohlížeči. Prohlížeč dovolí stránce zavřít jen okno, které sama otevřela – kartu teď zavři sám (Ctrl+W, nebo křížek karty).</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button id="quitBack" class="prim">Zpět do aplikace</button></div></div>
 
 <div id="worldStart" class="panel center">
   <button class="x" data-close>✕</button>
   <h2>Svět</h2>
   <div class="setrow"><span>Typ světa</span><select id="wsType"><option value="krajina">Krajina (kopce, jezera, lesy, jeskyně)</option><option value="plocha">Plochá stavební plocha</option></select></div>
   <div class="setrow"><span>Semínko</span><span><input id="wsSeed" type="number" value="1234" style="width:110px"> <button id="wsRand">🎲</button></span></div>
-  <div class="info">Další světy (Utopie – ostrov v oblacích, planeta 250 m, Saturn) přijdou v dalších etapách. Změny se ukládají do prohlížeče zvlášť pro každý typ a semínko.</div>
+  <div class="info">Stejný typ a semínko = stejná krajina <b>i s tvými změnami</b> (krátery, stavby, poloha) – ukládá se to záměrně, zvlášť pro každý typ a semínko. Pro čistou krajinu zaškrtni „Začít znovu“ nebo zvol jiné semínko.</div>
+  <label class="setrow"><span>Začít znovu (smazat uložené změny tohoto světa)</span><input id="wsFresh" type="checkbox"></label>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="wsCont">Pokračovat v rozehraném</button><button id="wsGo" class="prim big">Vstoupit do světa</button></div>
 </div>
 
+<div id="fireMenu" class="panel center"><button class="x" data-close>✕</button><h2>🔥 Ohnivá linie</h2>
+  <div class="info">Lesní požár hasíš výbuchy: kráter a výhoz udělají pás bez paliva, rázová vlna sfoukne plameny, vodní vak zkropí okolí. Fyzika výbuchu je Kingery–Bulmash (TNT ×10), požár se šíří podle větru a svahu.</div>
+  <div id="fmList"></div></div>
+<div id="fireBrief" class="panel center"><h2 id="fbTitle"></h2><div id="fbText"></div><ul id="fbTips"></ul><div id="fbFacts"></div>
+  <div class="info">Ovládání: 1–5 nástroje · pravé tlačítko = položit / zapálit · G = rozbuška · M = předpověď · mapa vpravo nahoře · Esc = pauza</div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-close>Zpět</button><button id="fbGo" class="prim big">▶ Začít zásah</button></div></div>
+<div id="fireEnd" class="panel center"><h2 id="feTitle"></h2><div id="feWhy" class="info"></div><table id="feTable"></table>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="feMenu">Mise</button><button id="feAgain">↻ Znovu</button><button id="feNext" class="prim">Další mise ▶</button></div></div>
+<div id="eko" class="panel center"><button class="x" data-close>✕</button><h2>🦌 Ekosystém kraje</h2><div class="info">Roční průměry, každý druh v poměru ke svému průměru (logaritmicky). Zvířata kolem tebe se řídí hustotou v kraji. Přetočení = víc než 1000× zrychleně, bez grafiky.</div><canvas id="ekoCanvas" width="640" height="260" style="width:100%;max-width:640px;border-radius:8px"></canvas><div id="ekoLeg" style="font-size:12px;margin:6px 0"></div><div id="ekoInfo" class="info"></div><div class="row"><button id="ekoFast">⏩ Přetočit 50 let</button> <button id="ekoHunt">🎯 Myslivost</button> <button id="ekoReset">↺ Nový kraj</button></div></div>
+<div id="bench" class="panel center"><button class="x" data-close>✕</button><h2>⏱ Benchmark</h2><div class="info" id="benchInfo"></div><div id="benchOut"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="benchRun" class="prim">Spustit (≈ 20 s)</button></div></div>
 <div id="inv" class="panel center"><button class="x" data-close>✕</button><h2>Inventář</h2><div id="invGrid"></div></div>
 
 <div id="settings" class="panel center"><button class="x" data-close>✕</button><h2>Nastavení</h2><div id="setBody"></div></div>
 
 <div id="help" class="panel center"><button class="x" data-close>✕</button><h2>Nápověda</h2>
 <table>
+<tr><td colspan="2"><b>Všude</b></td></tr>
+<tr><td>Esc</td><td>o krok zpět: zavře otevřené okno, ve hře otevře menu, v menu se vrátí do hry · ☰ menu · ⛶ celá obrazovka · ⏻ uložit a ukončit</td></tr>
+<tr><td>F1 / H · F2 · F3</td><td>ovládání · přepnout Dílna ↔ Svět (hra běží dál, nic se nepauzuje) · ladicí údaje</td></tr>
+<tr><td colspan="2"><b>Ohnivá linie (hra)</b></td></tr>
+<tr><td>1 – 5 · kolečko</td><td>TNT 50 kg · TNT 400 kg · vodní vak · zápalník (protioheň) · rozbuška</td></tr>
+<tr><td>Pravé tlačítko</td><td>položit nálož / vodní vak (čekají na rozbušku, bliká dioda) · se zápalníkem podržet = zapalovat trávu před sebou</td></tr>
+<tr><td>G · M</td><td>rozbuška (odpálí všechny nálože v rychlém sledu; když stojíš ve smrtelném dosahu, napřed varuje) · předpověď požáru (izochrony po 30 s promítnuté do terénu i do mapy)</td></tr>
+<tr><td>Kruhy u cíle</td><td>červený = smrtelný přetlak 300 kPa, žlutý = poškození plic 70 kPa (TNT ×10) – při odpalu stůj za žlutým kruhem</td></tr>
+<tr><td>Jak hasit</td><td>kráter + výhoz = pás bez paliva · rázová vlna nad ~35 kPa sfoukne plameny (tráva se ale často rozhoří znovu) · nad 50 kPa padají stromy → bez korun oheň nepřeskočí · vodní vak uhasí kruh 12 m a navlhčí ho na minuty · spáleniště a voda = bezpečí</td></tr>
+<tr><td>Požár</td><td>do kopce každých 10° dvakrát rychleji · po větru rychle, proti větru pomalu · jehličnany chytají snáz a hořící koruny hází žhavé částice desítky metrů dopředu · v noci je vlhčí vzduch a oheň zpomalí</td></tr>
 <tr><td colspan="2"><b>Svět</b></td></tr>
-<tr><td>W A S D</td><td>chůze · Shift běh · C krčení (na hraně nespadneš) · Mezerník skok</td></tr>
+<tr><td>W A S D</td><td>chůze · Shift (levý i pravý) běh · C nebo Ctrl (levý i pravý) krčení, na hraně nespadneš · Mezerník skok</td></tr>
 <tr><td>F / 2× Mezerník</td><td>létání (Mezerník nahoru, C dolů, Shift rychle)</td></tr>
 <tr><td>Voda</td><td>Mezerník = plavat nahoru, u břehu vyleze</td></tr>
-<tr><td>Levé tlačítko</td><td>kopat · Pravé = stavět / použít kouzlo / postavit model · Prostřední = vzít blok</td></tr>
-<tr><td>1–9, kolečko</td><td>výběr slotu · E inventář · R otočit model</td></tr>
+<tr><td>Myš</td><td>levé = kopat (dvojklik nabere materiál do slotu) · pravé = stavět / položit TNT / použít hůlku / postavit model · prostřední = vzít blok · kolečko = další slot, se Shiftem nebo Ctrl mění položku (velikost, kg)</td></tr>
+<tr><td>Alt (podržet)</td><td>volná myš: dosáhneš na lištu a ikony, puštěním se vrátíš do hry</td></tr>
+<tr><td>1–9</td><td>výběr slotu, stejné číslo znovu = větší kostka / těžší TNT · + a − (i ] [ a Num) totéž nahoru a dolů · R otočit model</td></tr>
+<tr><td>Tab / E</td><td>inventář: klik = do vybraného slotu, dvojklik = vybrat a zavřít, myš nad položkou + číslo = do toho slotu; zavře Tab, E, Esc, pravé tlačítko i klik mimo · v liště klik na vybraný slot = +1, pravý = −1</td></tr>
+<tr><td>B X V M</td><td>nástroje: blok · TNT (opakovaně 50 / 400 / 3 200 kg) · hůlka světla · model z Dílny · všechny klávesy jdou přemapovat v Nastavení</td></tr>
+<tr><td>Výbuch</td><td>šňůra 10 / 20 / 40 s · síla zesílená 10× (50 kg působí jako 500 kg TNT) · smrtelné do ~15 / 31 / 62 m, odhození, ušní bubínky do ~45 / 90 / 180 m, kráter ~6 / 13 / 25 m, úlomky až ~200 / 400 / 800 m · nálož v ohnivé kouli se vznítí, do ~5 / 10 / 19 m vybuchne s ní · pravé klepnutí na zhaslou nálož = znovu zapálit · zdraví se po 6 s obnovuje, po smrti klik = návrat na start</td></tr>
 <tr><td>T</td><td>zrychlit čas 60× (den a noc) · N průchod zdmi · F3 měření</td></tr>
 <tr><td colspan="2"><b>Dílna</b></td></tr>
-<tr><td>B E P I F W K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
-<tr><td>Výběr</td><td>šipky a PgUp/PgDn posun · R otočit · M zrcadlit · Ctrl+D kopie · Delete smazat · Esc zrušit</td></tr>
+<tr><td>B X P I F G K</td><td>kreslit · mazat · barvit · kapátko · výplň · hůlka (výběr, Shift přidá) · kvádr (2 kliky, Alt = maže)</td></tr>
+<tr><td>Výběr</td><td>Shift + šipky a PgUp/PgDn posun · R otočit · M zrcadlit · Ctrl+D kopie · Delete smazat · Esc zrušit</td></tr>
 <tr><td>Ctrl+Z / Ctrl+Y</td><td>zpět / znovu</td></tr>
-<tr><td>Myš</td><td>pravé tažení otáčí, prostřední posouvá, kolečko přibližuje</td></tr>
-<tr><td>Tab</td><td>přepnout Dílna ↔ Svět</td></tr>
-</table></div>
+<tr><td>Kamera</td><td>šipky nebo WASD otáčí ve všech směrech (i přes póly) · Q/E náklon · +/− nebo PgUp/PgDn přiblížení · Home výchozí pohled</td></tr>
+<tr><td>Myš</td><td>pravé tažení otáčí · prostřední posouvá · kolečko přibližuje k místu pod kurzorem · dvojklik zaměří kameru na voxel (do prázdna = výchozí pohled)</td></tr>
+<tr><td>Pravé klepnutí</td><td>kreslit/mazat → smaže voxel · barvit → nabere barvu · výplň → smaže oblast · hůlka → odebere z výběru · kvádr → zruší rozpracovaný</td></tr>
+<tr><td>Tab</td><td>schovat / ukázat panel nástrojů (na malé obrazovce tlačítko 🧰)</td></tr>
+<tr><td colspan="2"><b>Dotyk (mobil, tablet)</b></td></tr>
+<tr><td>Svět</td><td>joystick vlevo = chůze (na okraji běh) · tažení prstem = rozhlížení · klepnutí = stavět / položit · podržení = kopat · tlačítka vpravo: skok, krčení, kopat, stavět, létání, TNT, velikost −/+, inventář, běh</td></tr>
+<tr><td>Dílna</td><td>1 prst = nástroj · 2 prsty = otáčet, roztáhnout = přiblížit, zakroutit = náklon · 3 prsty = posun · dvojí klepnutí = zaměřit · podržení = opačná akce · lišta vpravo: panel, ✋ ruka (1 prst otáčí), ◐ opak, zpět, znovu, výchozí pohled</td></tr>
+</table>
+<h3>Novinky 0.10.0 – Hon na Nafoukance</h3>
+<ul>
+<li><b>🎯 Hon na Nafoukance</b> (menu): bomberman ve 3D na louce. Nafoukanci jsou smyšlené nafukovací loutky narcistních populistů: vykřikují hesla, stavějí billboardy, rozdávají falešné sliby a jejich kampaně plní měřič manipulace. Propíchej je všechny dřív, než dojde na 100 %.</li>
+<li>Levé tlačítko nebo E = bomba, pravé nebo Q = dálkové odpálení (power-up), myš = kamera, kolečko = přiblížit, Shift = běh. Skákat se v Honu nedá.</li>
+<li>Překážky drží podle přetlaku: dřevěná bedna 100 kPa, cihlová zídka 300 kPa, betonový blok 900 kPa, žulový pomník nic nezničí. Za překážkou dostaneš jen čtvrtinu přetlaku – schovej se za zeď.</li>
+<li>Power-upy z trosek: +1 bomba, síla, rychlost, dálková rozbuška, kopnutí bomb, zdraví, ověřovač faktů (chrání před manipulací). Zlatá hvězda „Slib“ je past: obrátí ovládání.</li>
+</ul>
+<h3>Novinky 0.9.0</h3>
+<ul>
+<li><b>🔗 Řetězová reakce</b> (menu): odpal všechny nálože jedním startem. Relé = pravé tlačítko s TNT v ruce, G = odpálit (z 40 m a dál), Enter = další úroveň, Backspace = znovu, P = plán z výšky.</li>
+<li><b>🛩 Prohlídka krajiny</b> (P nebo menu): táhni = posun, kolečko / R F = výška, pravé tlačítko / Q E = otočit, dvojklik = přeletět, mezerník = vyhlídkový let, T = miniatura, Enter = hráč sem.</li>
+<li><b>🦌 Ekosystém</b> (menu): populace kraje v čase, přetočení o 50 let, myslivost zap/vyp. Zvířata kolem tebe se řídí krajem.</li>
+<li>Stavění „kostky cukru“: kostka sedne přesně na sousední, na zemi se zapustí podle terénu (zelená = do země, žlutá = do řady, bílá = na kostku, červená = nejde). Tekoucí voda (vodní blok) teče z kopce.</li>
+<li>Po smrti se oživíš na bezpečném místě (mise běží dál, −300 bodů). Skok 2× výš, sprint Shift 11 m/s, TNT na klávese 1.</li>
+</ul>
+<h3>Triky pod kapotou (0.9.0)</h3>
+<ol class="tricks">
+<li><b>Ekosystém jako maticový model.</b> Každý druh má třídy věk × pohlaví, porody na jaře, „vanovou“ úmrtnost; býložravci spásají trávu (Hollingova odezva II), vlk loví Holling II, liška III (při málu zajíců loví hraboše), šelma bere hlavně mláďata a staré (zranitelnost 3×). Myslivost, nosnost stanovišť, Poissonův šum malých populací a imigrace. 50 let = 1 200 herních dní za ~25 ms.</li>
+<li><b>Hlasy zvířat ze syntézy.</b> Pěvci = sinusové noty s klouzáním a vibratem, savci a vrány = pilový zdroj přes formantové pásmové propusti, chrapot = šum amplitudově modulovaný hlasivkami. Stejné čisté funkce běží ve hře i v testu v Node (offline render, kmitočty v pásmu druhu). Po výbuchu les ztichne a ozvou se poplašné hlasy.</li>
+<li><b>Les se drží, dokud nemá náhradu.</b> Při oddálení kamery se kreslí dosavadní jemné uzly, dokud není hotový hrubší rodič, a seznam kreslení se přepočítá hned po výběru uzlů – žádné díry ani „krabice“ z 20m voxelů.</li>
+<li><b>Voda jako buněčný automat</b> na mřížce kostek: padající voda drží sílu, hledá nejbližší spád do 4 buněk, po rovině slábne; každá buňka vyteče jen jednou → potok, ne povodeň.</li>
+<li><b>Kostky cukru.</b> Fáze mřížky se bere od nejbližší kostky (2× velikost), výška zapuštění z 9 bodů stopy: horní plocha nad terénem, nejvýš ¾ kostky v zemi, sousední kostky přesně lícují.</li>
+<li><b>Ohnivá koule s „kadeřemi“.</b> Plamenné obláčky s šumovou texturou, víření (rotace UV s úhlem ∝ (1−r)²) a fází, která se zpomaluje e<sup>−3t</sup> – oheň se valí, tichne a mění v saze.</li>
+</ol>
+<h3>Triky pod kapotou (0.8.0)</h3>
+<ol class="tricks">
+<li><b>Jedno volání kreslení na celý terén.</b> Všechny chunky leží v jednom vertex bufferu; místo přiděluje buddy alokátor (uvolnění = sloučení s „kamarádem“ XOR offsetem), při nedostatku se buffer zdvojí kopií přímo na GPU. Kreslí se přes WEBGL_multi_draw a počátek a měřítko chunku si shader vyzvedne z float textury podle gl_DrawID.</li>
+<li><b>Index bez indexů.</b> Úhlopříčka quadu podle AO se neřeší indexy, ale pootočením pořadí vrcholů – stačí jeden statický index 4q + {0,1,2,0,2,3} pro celý svět a z workeru jdou jen vrcholy (8 B).</li>
+<li><b>Odvrácené stěny se nekreslí vůbec.</b> Quady jsou v chunku seřazené podle normály; stěna s normálou +X je vidět jen z poloprostoru x &gt; rovina, takže u chunku „před“ kamerou odpadne polovina vrcholů ještě před GPU.</li>
+<li><b>Kouř za čtvrtinu.</b> Obláčky a plameny se kreslí do polovičního rozlišení; do jeho hloubkového bufferu se nejdřív zapíše nejvzdálenější hloubka 2 × 2 pixelů (gl_FragDepth) a měkký okraj se počítá z plné hloubky scény.</li>
+<li><b>Požár jako Dijkstra v reálném čase.</b> Buňka má předběžný čas vznícení, halda na typovaných polích vybírá nejbližší; směrová rychlost z Huygensovy elipsy (poměr délky a šířky podle Andersona 1983) a McArthurova pravidla svahu z tabulky. Předpověď je tentýž algoritmus bez náhody nad kopií polí („minimum travel time“) – po každém výbuchu se přepočte po dávkách 1,5 ms.</li>
+<li><b>Destrukce v prostoru textury.</b> Ohoření, popel, žár a spálené koruny jsou textura nad územím: terénní shader je čte ve všech úrovních detailu, listí nad spálenou buňkou zahazuje po voxelech – bez jediného přemeshování. Mipmapy textury jsou zároveň „2D šíření světla“: záře ohně na okolí je jedno čtení z rozmazané úrovně.</li>
+<li><b>Izochrony vyhlazené derivacemi.</b> Čáry předpovědi po 30 s kreslí shader z času příchodu: |fract(t/30) − ½| / fwidth(t/30) dá stejně tenkou čáru zblízka i zdálky.</li>
+<li><b>Generátor 2–4,7× rychlejší.</b> Sloupec výšek se drží v LRU mezipaměti a fond workerů posílá svislý stoh chunků do stejného workeru (afinita); sklon a vlhkost jsou hladké funkce, takže se počítají na hrubé mřížce a interpolují; šum jeskyní se vzorkuje jen v uzlech po 4 voxelech a trilineárně (64× méně volání šumu).</li>
+<li><b>Výbuch podle Kingeryho–Bulmashe</b> řídí i hašení: dosah sfouknutí, rozmetání paliva a lámání stromů jsou vzdálenosti, kde přetlak klesne na 35, 70 a 50 kPa (bisekce na monotónní funkci).</li>
+</ol></div>
 <script src="app.js"></script>
 </body>
 </html>

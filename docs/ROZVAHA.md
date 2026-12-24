@@ -2,6 +2,12 @@
 
 Autorka: Kristína (Claude) pro Ondřeje · 2026-12-13 · verze rozvahy 1
 
+> **Pokračování 2026-12-18 (verze 0.10.0):** Hon na Nafoukance – bomberman ve 3D se smyšlenými nafukovacími populisty – [`ROZVAHA_0.10.md`](ROZVAHA_0.10.md).
+>
+> **Pokračování 2026-12-15 (verze 0.9.0):** příroda, zvířata a ekosystém, zvuky, prohlídka krajiny a hra Řetězová reakce – [`ROZVAHA_0.9.md`](ROZVAHA_0.9.md).
+>
+> **Pokračování 2026-12-14 (verze 0.8.0):** turbo pro T460 a hra Ohnivá linie mají vlastní rozvahu v [`ROZVAHA_0.8.md`](ROZVAHA_0.8.md) a rozbor výchozího stavu v [`ANALYZA_0.8.md`](ANALYZA_0.8.md); tahle rozvaha platí dál pro Dílnu, svět a sandbox.
+
 Cíl jednou větou: „hezčí Minicraft“ v prohlížeči se dvěma rozhraními – **Dílna** (editor voxelových modelů) a **Svět** (procházení a přestavování velkého voxelového světa) – který plynule běží na Lenovo T460 (Intel HD 520, i5-6300U 2 jádra / 4 vlákna, 8 GB RAM).
 
 ---

@@ -10,8 +10,10 @@ export const SHARED = {
   fogNear: { value: 40 }, fogFar: { value: 90 },
   time: { value: 0 },
   night: { value: 0 },
+  amb: { value: 1 },       // jas neosvětlených objektů (kouř, úlomky, chaty) podle denní doby
   under: { value: 0 },
   vs: { value: 0.5 },
+  flashP: { value: new THREE.Vector3() }, flashI: { value: 0 }, flashR: { value: 10 },
 };
 
 const VERT = /* glsl */`
@@ -35,7 +37,8 @@ void main(){
     w.xz += vec2(sin(time * 1.3 + w.y * 0.7 + w.x * 0.3), cos(time * 1.1 + w.z * 0.5)) * 0.025;
   }
   vW = w.xyz; vN = n;
-  vCell = floor((modelMatrix * vec4(p - n * 0.5, 1.0)).xyz / vs + 0.001);
+  float sc = length(modelMatrix[0].xyz);     // velikost voxelu této úrovně
+  vCell = floor((modelMatrix * vec4(p - n * 0.5, 1.0)).xyz / sc + 0.001) * sc / vs;
   vCol = aCol.rgb / 255.0;
   vAO = float(ao);
   vec4 mv = viewMatrix * w;
@@ -47,7 +50,7 @@ const FRAG = /* glsl */`
 precision highp float;
 in vec3 vCol; in vec3 vN; in vec3 vW; in float vAO; in float vDist; flat in float vMat; in vec3 vCell;
 uniform vec3 sunDir, sunCol, skyCol, gndCol, fogCol; uniform float fogNear, fogFar, time, night, under, vs;
-uniform float alpha; uniform vec3 cameraPosition;
+uniform float alpha; uniform vec3 cameraPosition; uniform vec3 flashP; uniform float flashI, flashR;
 out vec4 outColor;
 float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 srgb2lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -65,6 +68,7 @@ void main(){
   // stylizované stínování stěn (čitelnost tvarů)
   float face = vN.y > 0.5 ? 1.0 : (vN.y < -0.5 ? 0.62 : (abs(vN.x) > 0.5 ? 0.84 : 0.76));
   vec3 lit = base * (amb * 0.75 * ao + sunCol * ndl * (0.35 + 0.65 * ao)) * face;
+  if (flashI > 0.001) { vec3 fd = flashP - vW; float d2 = dot(fd, fd); lit += base * vec3(1.0, 0.62, 0.28) * flashI * (0.4 + 0.6 * max(dot(vN, normalize(fd)), 0.0)) / (1.0 + d2 / (flashR * flashR)); }
   float a = 1.0;
   if (vMat > 4.5) lit = base * 1.6 + base * 0.4 * sin(time * 2.0 + vCell.x) * 0.1;          // svítící
   if (vMat > 1.5 && vMat < 2.5) {                       // voda

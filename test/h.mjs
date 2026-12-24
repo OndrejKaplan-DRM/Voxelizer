@@ -16,13 +16,16 @@ export async function serve(dir = 'dist', port = 8731) {
 }
 export async function open(opts = {}) {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: opts.vp || { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: opts.vp || { width: 1280, height: 720 }, ...(opts.ctx || {}) });
   const errs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
   await page.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://127.0.0.1:8731')) return r.continue(); return r.abort(); });
-  await page.goto('http://127.0.0.1:8731/' + (opts.q || ''));
+  if (opts.init) await page.addInitScript(opts.init);      // kód před skripty stránky (podvržené API prohlížeče)
+  await page.goto('http://127.0.0.1:8731/' + (opts.q || (opts.prewarm ? '' : '?noprewarm')));
   await page.waitForFunction(() => !!window.__vox, null, { timeout: 60000 });
+  // úvodní menu zavřít (testy t8 ho zkoušejí samy, s opts.menu)
+  if (!opts.menu) await page.evaluate(() => { document.querySelector('#menu').classList.remove('show'); window.__vox.app.started = true; });
   return { browser, page, errs };
 }
 export async function snap(page, file) {

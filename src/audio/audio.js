@@ -3,13 +3,15 @@ import { Bank } from './bank.js';
 
 export const AU = { ctx: null, vol: 0.8, under: false };
 let listenerFn = null;
-export function setListener(fn) { listenerFn = fn; }
+export function setListener(fn) { listenerFn = fn; AU.listener = fn; }
 
 export function initAudio() {
   if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     AU.ctx = ctx;
+    // skrytá karta: zvuk (vítr, prostředí) se uspí, po návratu probudí
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
     AU.master = ctx.createGain(); AU.master.gain.value = AU.vol * 0.8;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     AU.lp = ctx.createBiquadFilter(); AU.lp.type = 'lowpass'; AU.lp.frequency.value = 20000;
@@ -38,12 +40,21 @@ export function ambience({ wind = 0, under = false, cave = 0 }) {
   const t = AU.ctx.currentTime;
   AU.wind.gain.setTargetAtTime(Math.min(0.12, wind), t, 0.8);
   AU.windF.frequency.setTargetAtTime(300 + wind * 2500, t, 1.0);
-  AU.lp.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.08);
+  if (!(AU.deaf && t < AU.deaf.until)) AU.lp.frequency.setTargetAtTime(under ? 520 : 20000, t, 0.08);
   AU.wet.gain.setTargetAtTime(0.12 + cave * 0.5, t, 0.5);
   AU.under = under;
 }
 export function sfx(name, pos, opts) {
   if (!AU.ctx) return false;
   return Bank.play(name, pos, opts);
+}
+// pískání v uších po tlakové vlně: tón ~3,9 kHz a utlumení ostatních zvuků (dolní propust), návrat za `sec` sekund
+export function tinnitus(sec, strength = 1) {
+  const ctx = AU.ctx; if (!ctx) return;
+  const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = 3700 + Math.random() * 500; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 * strength, t + 0.05);
+  g.gain.setTargetAtTime(0, t + sec * 0.3, sec * 0.25); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + sec * 1.6);
+  AU.deaf = { until: t + sec, f: 300 + 1200 * (1 - strength) };
+  AU.lp.frequency.cancelScheduledValues(t); AU.lp.frequency.setValueAtTime(AU.deaf.f, t); AU.lp.frequency.setTargetAtTime(20000, t + sec * 0.4, sec * 0.35);
 }
 export function bankStats() { return Bank.stats(); }

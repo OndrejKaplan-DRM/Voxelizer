@@ -1,6 +1,6 @@
 {
   "name": "voxelizer",
-  "version": "0.1.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Voxelizer – Dílna voxelových modelů a procházení voxelového světa (Three.js, WebGL2)",
   "type": "module",
@@ -12,5 +12,8 @@
   "dependencies": {
     "esbuild": "^0.25.0",
     "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "node-web-audio-api": "^1.0.9"
   }
 }
