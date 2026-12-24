@@ -1,0 +1,32 @@
+# TODO – Voxelizer (stav 2026-12-24, po 0.10.0)
+
+Pořadí: v každé části nahoře nejdřív. Zdroje: audit std 2026-12-24, deník `.std/journal.jsonl` (záznamy `warn` s revisit „úklid 0.10.1“), předávka `docs/PREDAVKA_2026-12-24.md`.
+
+## A. Čeká na Ondru
+- [ ] Zpětná vazba z hraní Honu 0.10.0 (tempo, obtížnost úrovní, kamera, čitelnost, hlasy) a stavění po opravě. Postup: stížnost → měřitelná podmínka → test → oprava.
+- [ ] Sloučit `v0.10-hon` do `main`? (`main` je na 0.1.1)
+- [ ] GitHub Pages: obnovit na 0.10.0, nebo nechat (`gh-pages` je na 0.7.0).
+- [ ] Směr další verze – přináší Ondra; zamítnuté směry v `docs/STAV.md` nenabízet.
+
+## B. Úklid 0.10.1 (beze změny chování; po každém kroku testy a `std check --ratchet`)
+1. Rychlé opravy:
+   - bublina hesla podle `dt` místo `b.t += 1 / 60` (`src/game/hunt_leaders.js:212`);
+   - mez prasknutí jedním zdrojem: `POP_P` do `hunt_arena.js` nebo `hunt_rules.js`, `hunt_leaders.js:175` ji importuje;
+   - uvolnit object URL po startu workeru (D1: 2× `createObjectURL`, 0× `revokeObjectURL`);
+   - písmo 8 px v `src/index.html` (E5) na ≥ 11 px;
+   - π ručně (`nature.js:81`, `chain.js:29–30`) → `Math.PI`; semínko 1234 ve 4 souborech → jedna konstanta (C2).
+2. Sdílení pomocníci testů v `test/h.mjs`: `ready(page)` (spawned a pending 0) a `step(page, s)` s předáním řízení po 10 snímcích; testy je převezmou (dnes má každý vlastní smyčku).
+3. Formátování hustých řádků (nad 160 znaků: hunt*.js 94, animals.js 60, worldmode.js 40) – samostatný commit jen s formátováním, pak testy.
+4. B2 a B1: rozdělit funkce nad 80 řádků (`player.js:28` 104, `fireui.js:12` 102, `worldmode.update` 102, `animals.think` 101, `lodstream.js:143` 100); `animals.js` (580 ř.) na data druhů / pohyb / chování, `worldmode.js` (574 ř.) – přepínač režimů (Hon, Prohlídka, Řetězová reakce) zvlášť.
+5. Standardy „Co teď“: E3 vývojářský režim (`#dev`), H2 O aplikaci z buildu (`__BUILD__` ze `std stats`), C1 jedno schéma nastavení (dnes 4 úložiště: `store.js`, `game.js`, `main.js`, `fireui.js`), D2 test cyklu start → konec × 5 (`std attest D2`), E1 panel (o aplikaci, konec, hudba a efekty zvlášť), E4 obnovit výchozí nastavení.
+6. `std check --eslint` (přesné délky funkcí a složitost ze stromu) a `std map`.
+
+## C. Prověřit (z minulé práce)
+- Zvířata na hrubém LOD: podíl zvířat výš než 1 m nad `heightAt` – tolerance 1,5 buňky je na L7 až 1,9 m, balvan nebo nízká koruna tak může projít jako terén. Měřit v t7 nebo t17.
+- Trvalost ostatních úprav po přepočtu streamování a po uložení → načtení: razítko modelu z Dílny, kopání, voda, rozpad staveb výbuchem (`tnt.js`), krátery sandboxové bomby v dálce. t15 hlídá jen kostky.
+- Hon: klávesy v nápovědě proti keymapě (jedna tabulka), dotyk (ťuknutí = bomba, podržení = dálkové odpálení) v emulaci telefonu.
+- Z 0.9 bez lidské zkoušky: vyvážení úrovní Řetězové reakce, prohlídka dotykem, zvuky přírody, chování zvířat okem po delší době.
+- Známé od 0.7.0, neopraveno: zvířata občas lezou po korunách stromů (až 6 m nad zemí).
+
+## D. Neověřeno (v sandboxu nejde)
+- Skutečná GPU T460 (HD 520) s 8cm voxely a v aréně Honu, poslech hlasů a zvuků, skutečný telefon a tablet.

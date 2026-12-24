@@ -1,3 +1,13 @@
+# Stav – 2026-12-24 (předávka po 0.10.0, větev v0.10-hon)
+
+- Sešna 2026-12-24 jen uzavírala chat „VoxelizerHunter_Lenovo T460 18_12_2026“ (0.8 → 0.9 → 0.10): předávka `docs/PREDAVKA_2026-12-24.md`, deník, audit standardů, `TODO.md`, sondy přenesené z kontejneru do `tools/probe/` (51 skriptů, README). Kód hry beze změny: poslední build 0.10.0 z 2026-12-18, artefakt verze 1797574048-1670.
+- **Zamítnuté směry (Ondra):** 2026-12-17 na nabídku po 0.9.0 (Výbušný golf, Záchrana zvěře, ladění výkonu): „Ne. Zkus něco pikantního.“; 2026-12-24 na nabídku po 0.10.0: a) bombermanský kříž plamenů „určitě ne!“, b) Záchrana zvěře „ne“, c) ladění výkonu podle benchmarku „ne“. Znovu nenabízet; nový směr přináší Ondra.
+- **Git:** `origin/main` = 0.1.1 (5f4ecd0); verze ve větvích v0.8-turbo (100fb0a), v0.9-priroda (d6986ba), v0.10-hon (fb818a7), e1.5-lod (e29b528 = 0.7.0); `gh-pages` = 0.7.0 (7e268b8). Sloučení do main a obnova Pages čeká na Ondru.
+- **Audit std 2026-12-24:** etapa S2 splněna, průměr 0,81, křivka 71 / 71 / 85 %, bez regresí. Slabé: C1 0, C2 0, E3 0, H2 0, F5 0, E1 0,25, F3 0,34, D3 / E4 / F1 / F2 0,5, D1 0,67, B2 0,74 (10 funkcí nad 80 ř.), E5 0,83.
+- **Další krok:** `TODO.md` – A čeká na Ondru (zpětná vazba z hraní Honu, main, Pages, směr), B úklid 0.10.1 podle standardů, C prověřit.
+
+---
+
 # Stav – 2026-12-18 (verze 0.10.0, větev v0.10-hon)
 
 Zadání Ondry (17. 12.): „Udělej z toho lov. Hon. S explozemi. Něco jako Dyna Blaster nebo Atomic Bomberman, ale ve 3D a na volném prostranství, kde jsou zničitelné překážky s různou úrovní rezistence. Nepřátelé ať jsou narcističtí populističtí vůdci, co plánují masové manipulační kampaně a vykřikují populistická hesla.“
