@@ -4,7 +4,7 @@ Pořadí: v každé části nahoře nejdřív. Zdroje: audit std 2026-12-24, den
 
 ## A. Čeká na Ondru
 - [ ] Zpětná vazba z hraní Honu 0.10.0 (tempo, obtížnost úrovní, kamera, čitelnost, hlasy) a stavění po opravě. Postup: stížnost → měřitelná podmínka → test → oprava.
-- [ ] Sloučit `v0.10-hon` do `main`? (`main` je na 0.1.1)
+- [x] `v0.10-hon` sloučena do `main` (2026-12-24, PR 1).
 - [ ] GitHub Pages: obnovit na 0.10.0, nebo nechat (`gh-pages` je na 0.7.0).
 - [ ] Směr další verze – přináší Ondra; zamítnuté směry v `docs/STAV.md` nenabízet.
 

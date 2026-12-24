@@ -3,8 +3,7 @@
 - Build z čistého `npm ci` je bajtově shodný s vydaným 0.10.0. Audit S2 splněna (0,81), bez regresí. Kód beze změny.
 - Regrese: 21 z 22 testů prošlo. `t10_vykon` spadl na „CPU při běhu“ (p99 10 ms, mez 8 ms); tři další samostatné běhy: 7 OK, 8 OK, 8,2 selhal.
   Medián 0,4–0,5 ms je v pořádku, problém jsou špičky. Nevíme, jestli je dělá kód, nebo sdílený stroj → `TODO.md` C.
-- `main` je na 0.1.1, takže nová vlákna projektu startují ze starého kódu. Dokud se 0.10.0 nesloučí, první krok je
-  `git fetch origin v0.10-hon claude/project-thread-ye0kof` a práce z ní.
+- `main` je od 2026-12-24 na 0.10.0 (PR 1, souhlas Ondry); nová práce začíná z něj. Pages zůstaly na 0.7.0 (Ondra zvolil jen sloučení).
 - Kde začít: `CLAUDE.md` → tento soubor → `TODO.md` B1 (rychlé opravy 0.10.1). Předávka chatu 0.8–0.10: `docs/PREDAVKA_2026-12-24.md`.
 
 ---
