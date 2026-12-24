@@ -22,6 +22,7 @@ Pořadí: v každé části nahoře nejdřív. Zdroje: audit std 2026-12-24, den
 6. `std check --eslint` (přesné délky funkcí a složitost ze stromu) a `std map`.
 
 ## C. Prověřit (z minulé práce)
+- `t10_vykon`: špičky CPU při běhu (p99 10 / 7 / 8 / 8,2 ms, mez 8; 2 ze 4 běhů 2026-12-24 padly). Zjistit, který systém špičku dělá (streamování, přemeshování, GC), pak opravit kód, nebo zdůvodnit jinou metriku. Mez jen tak neposouvat.
 - Zvířata na hrubém LOD: podíl zvířat výš než 1 m nad `heightAt` – tolerance 1,5 buňky je na L7 až 1,9 m, balvan nebo nízká koruna tak může projít jako terén. Měřit v t7 nebo t17.
 - Trvalost ostatních úprav po přepočtu streamování a po uložení → načtení: razítko modelu z Dílny, kopání, voda, rozpad staveb výbuchem (`tnt.js`), krátery sandboxové bomby v dálce. t15 hlídá jen kostky.
 - Hon: klávesy v nápovědě proti keymapě (jedna tabulka), dotyk (ťuknutí = bomba, podržení = dálkové odpálení) v emulaci telefonu.
