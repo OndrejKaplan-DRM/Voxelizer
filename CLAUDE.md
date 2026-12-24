@@ -16,7 +16,7 @@
 - Testy neposouvají čas jednou dávkou bez předání řízení workerům (měřily by výšky generátoru místo světa): krokovat po ≤ 10 snímcích (`step` v t7).
 - Build kontrolovat `npm run build 2>&1 | grep -E "dist/app.js|ERROR"` (`tail` chybu skryje a testy běží na starém `dist/`). Nebuildit, když běží testy. Celá regrese ~5–6 min.
 - Hon: Nafoukanci jsou smyšlení (jména, podoba, hesla), žádná skutečná osoba ani strana – trvalé rozhodnutí.
-- Publikace: artefakt slug `9f91b599-4b2b-4f60-9d98-6f3858fce43e` (soubory index.html + app.js, `?v=VERZE`; před publikací `list_files` a porovnat sha256), offline `dist/voxelizer-offline.html` ověřit `tools/probe/offline.mjs` a `offline_hon.mjs`. `gh-pages` je na 0.7.0, `main` na 0.1.1, verze ve větvích `v0.x-…`.
+- Publikace: artefakt slug `9f91b599-4b2b-4f60-9d98-6f3858fce43e` (soubory index.html + app.js, `?v=VERZE`; před publikací `list_files` a porovnat sha256), offline `dist/voxelizer-offline.html` ověřit `tools/probe/v0.8/offline.mjs` a `tools/probe/v0.10/offline_hon.mjs`. `gh-pages` je na 0.7.0, `main` na 0.1.1, verze ve větvích `v0.x-…`.
 
 ## Standardy
 - Projekt je připojený ke STANDARDS: github.com/OndrejKaplan-DRM/STANDARDS (etapa S2, `.std/`).

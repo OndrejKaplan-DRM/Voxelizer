@@ -63,7 +63,7 @@ Konec: déšť, uhašení, nebo ztráta všech chat či vlastní smrt. Skóre se
 
 ## Mise (svět krajina, semínko 1234)
 
-Místa vybraná skriptem `tools/probe/sites.mjs` z palivové mapy; mapy ASCII z `tools/probe/mapascii.mjs`.
+Místa vybraná skriptem `tools/probe/v0.8/sites.mjs` z palivové mapy; mapy ASCII z `tools/probe/v0.8/mapascii.mjs`.
 
 | Mise | Co učí | Bez zásahu (simulace) | Jednoduchý robot |
 |---|---|---|---|
