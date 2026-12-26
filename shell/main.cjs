@@ -140,7 +140,7 @@ async function zakryjOkno(win) {
   };
 }
 
-/** Načte hru. U nové verze ji zakryje nápisem, dokud není připravená: grafika si poprvé překládá shadery a stránka při tom i desítky sekund stojí. */
+/** Načte hru. U nové verze ji zakryje nápisem, dokud není připravená: shadery se překládají jen poprvé a hra při tom skoro neodpovídá. */
 async function nactiHru(win) {
   const nacti = () => win.loadURL(ADRESA);
   if (nactiOkno().verze === app.getVersion()) return nacti();

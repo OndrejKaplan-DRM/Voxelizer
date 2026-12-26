@@ -3,8 +3,9 @@
 // než se svět načte, celou obrazovku (F11 a tlačítko ve hře), jediné okno a data vedle programu.
 // Svět krokuje přes __vox, takže stačí i stroj bez grafické karty.
 import { _electron } from 'playwright-core';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const [slozka, snimky] = process.argv.slice(2).map((a) => path.resolve(a));
@@ -31,18 +32,14 @@ async function spust() {
   beh.context().on('console', (zprava) => zprava.type() === 'error' && chyby.push(zprava.text()));
   // úplně poprvé je v okně nápis „Spouštím hru…“ (druhá stránka přes celé okno), dokud hra není připravená
   const zakryte = () => beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.contentView.children.length > 0);
-  let napis = '';
+  let napis = 0; // za jak dlouho od spuštění zmizel, 0 = nebyl
   let hra;
-  while (!hra || (await zakryte())) {
-    if (!napis && beh.windows().some((stranka) => stranka.url().startsWith('data:'))) {
-      await cekej(3000);
-      const vidi = windows ? obrazovka() : 'obrazovka se fotí jen ve Windows';
-      napis = (await zakryte()) ? vidi : 'zmizel dřív, než se obrazovka vyfotila';
-    }
+  for (let videt = true; !hra || videt;) {
     await cekej(50);
+    videt = await zakryte();
+    if (videt) napis = Date.now() - start;
     hra = beh.windows().find((stranka) => stranka.url().startsWith('app://'));
   }
-  if (napis) napis += `, pryč po ${Date.now() - start} ms`;
   // hra bez vláken by stavěla svět pomalu; obal ji v tom případě načte ještě jednou
   await hra.waitForFunction(() => {
     const { app } = window.__vox ?? {};
@@ -60,25 +57,38 @@ async function spust() {
   });
   return { beh, hra, chyby, okno, konec, napis, start: `program ${od - start} ms, obsah okna ${obsah} ms, nabídka ${nabidka} ms` };
 }
-/** Vyfotí obrazovku Windows; vrátí podíl nejčastější barvy a počet světlých bodů (písmo). */
-function obrazovka() {
-  const soubor = path.join(snimky, 'start.bmp');
-  execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+/** Fotí obrazovku Windows každé čtvrt vteřiny, 40krát. Pouští se před programem: při prvním spuštění už na PowerShell nezbude procesor. */
+async function fotograf() {
+  const slozkaFotek = fs.mkdtempSync(path.join(os.tmpdir(), 'start-'));
+  const proces = spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $plocha = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $obraz = New-Object Drawing.Bitmap $plocha.Width, $plocha.Height
-    [Drawing.Graphics]::FromImage($obraz).CopyFromScreen(0, 0, 0, 0, $obraz.Size)
-    $obraz.Save('${soubor}', [Drawing.Imaging.ImageFormat]::Bmp)`]);
-  const bmp = fs.readFileSync(soubor);
-  const pocty = new Map();
-  let svetle = 0;
-  for (let i = bmp.readUInt32LE(10); i + 4 <= bmp.length; i += 4) { // 32 bitů na bod
-    const barva = bmp.readUInt32LE(i) & 0xffffff;
-    pocty.set(barva, (pocty.get(barva) ?? 0) + 1);
-    if ((barva & 0x808080) === 0x808080) svetle++;
-  }
-  const [barva, pocet] = [...pocty].reduce((x, y) => (y[1] > x[1] ? y : x));
-  return `${Math.round((400 * pocet) / bmp.length)} % obrazovky má barvu ${barva.toString(16)}, světlých bodů ${svetle}`;
+    $kresba = [Drawing.Graphics]::FromImage($obraz)
+    'pripraven'
+    foreach ($i in 1..40) {
+      $kresba.CopyFromScreen(0, 0, 0, 0, $obraz.Size)
+      $obraz.Save("${slozkaFotek}\\$i.bmp", [Drawing.Imaging.ImageFormat]::Bmp)
+      Start-Sleep -Milliseconds 250
+    }`]);
+  const konec = new Promise((hotovo) => proces.once('exit', hotovo));
+  await new Promise((hotovo) => proces.stdout.once('data', hotovo));
+  return { slozkaFotek, konec };
 }
+/** Na kolika fotkách je nápis: uprostřed obrazovky samé pozadí (#111111) a na něm světlé písmo. */
+const fotekSNapisem = (slozkaFotek) => fs.readdirSync(slozkaFotek).filter((jmeno) => {
+  const bmp = fs.readFileSync(path.join(slozkaFotek, jmeno));
+  const [zacatek, sirka, vyska] = [bmp.readUInt32LE(10), bmp.readInt32LE(18), Math.abs(bmp.readInt32LE(22))];
+  let [bodu, pozadi, svetle] = [0, 0, 0];
+  for (let y = Math.round(vyska / 3); y < (2 * vyska) / 3; y++) {
+    for (let x = Math.round(sirka / 4); x < (3 * sirka) / 4; x++) {
+      const barva = bmp.readUInt32LE(zacatek + 4 * (y * sirka + x)) & 0xffffff; // 32 bitů na bod
+      bodu++;
+      if (barva === 0x111111) pozadi++;
+      if ((barva & 0x808080) === 0x808080) svetle++;
+    }
+  }
+  return pozadi > 0.9 * bodu && svetle > 200;
+}).length;
 /** Zavře okno křížkem; vrátí kód a dobu do konce programu. */
 async function zavri({ beh, konec }) {
   const start = Date.now();
@@ -86,7 +96,7 @@ async function zavri({ beh, konec }) {
   return { kod: await konec, za: Date.now() - start };
 }
 
-/** Vstoupí do světa a krokuje, dokud nestojí všechny dosud postavené kostky (nejvýš 30 s); vrátí, kolik jich stojí. */
+/** Vstoupí do světa a krokuje, dokud nestojí všechny dosud postavené kostky (nejvýš 2 minuty, první vstup ještě překládá shadery); vrátí, kolik jich stojí. */
 async function vstup(hra, stavba) {
   await hra.evaluate((seminko) => {
     window.__vox.app.hold = true;
@@ -98,7 +108,7 @@ async function vstup(hra, stavba) {
     const stoji = kostky.filter(([x, y, z, material]) => world.lod.ray.get(x, y, z) === material).length;
     return { stoji, hotovo: world.spawned && world.stats().pending === 0 && stoji === kostky.length };
   }, stavba);
-  const mez = Date.now() + 30000;
+  const mez = Date.now() + 120000;
   let stav = await krok();
   while (!stav.hotovo && Date.now() < mez) {
     await cekej(60);
@@ -144,13 +154,16 @@ const stavba = [];
 let p;
 let konec;
 for (let kolo = 1; kolo <= 5; kolo++) {
+  const fotky = kolo === 1 && windows ? await fotograf() : null;
   p = await spust();
   if (kolo === 1) {
     over('nabídka hry', true, await p.hra.evaluate(() => {
       const gl = window.__vox.app.renderer.getContext();
       return `verze ${window.__vox.VERSION}, ${gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}`;
     }));
-    over('nápis při prvním spuštění', p.napis !== '', p.napis);
+    await fotky?.konec;
+    const videt = fotky ? `, vidět na ${fotekSNapisem(fotky.slozkaFotek)} ze 40 fotek obrazovky` : '';
+    over('nápis při prvním spuštění', p.napis > 0 && !videt.includes(' na 0 '), `zmizel po ${p.napis} ms${videt}`);
     const nejdelsi = await p.hra.evaluate(async () => {
       const snimek = () => new Promise(requestAnimationFrame);
       let [posledni, nejdelsi] = [await snimek(), 0];
