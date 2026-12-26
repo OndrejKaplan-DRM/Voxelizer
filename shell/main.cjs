@@ -110,17 +110,21 @@ function celaObrazovka(win) {
   });
 }
 
-/** Při zavření okno hned zmizí, hra na pozadí uloží rozehraný svět a teprve pak skončí (zaseknutá nejpozději za 4 s). */
+// Zavřené okno, hra ještě ukládá; kdo program mezitím spustí znovu, dostane ho hned po uložení.
+let uklada = false;
+let znovu = false;
+
+/** Při zavření okno hned zmizí, hra na pozadí uloží rozehraný svět a teprve pak skončí (zaseknutá nejpozději za 20 s). */
 function ulozPredKoncem(win) {
-  let konci = false;
   win.on('close', (udalost) => {
     udalost.preventDefault();
-    if (konci) return;
-    konci = true;
+    if (uklada) return;
+    uklada = true;
     win.hide();
     const ulozeni = win.webContents.executeJavaScript(HRA.predKoncem, true).catch(() => {});
-    Promise.race([ulozeni, cekej(4000)]).then(() => {
+    Promise.race([ulozeni, cekej(20000)]).then(() => {
       session.defaultSession.flushStorageData();
+      if (znovu) app.relaunch();
       win.destroy();
     });
   });
@@ -175,7 +179,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   let win = null;
   app.on('second-instance', () => {
-    if (!win || win.isDestroyed()) return;
+    if (uklada) znovu = true;
+    if (uklada || !win || win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
     win.focus();
   });

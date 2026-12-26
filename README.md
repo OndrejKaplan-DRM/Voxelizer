@@ -21,6 +21,16 @@ python3 -m http.server -d dist 8000
 npm test             # headless Chrome (swiftshader)
 ```
 
+## Program pro Windows
+```
+npm run build                        # čerstvý dist/
+cd shell && npm ci --ignore-scripts
+npm run zabal                        # → out/win/Voxelizer_<verze>_win64.zip (uvnitř Voxelizer.exe, bez instalace)
+node zkouska.mjs ../out/win/Voxelizer ../out/snimky   # jen ve Windows: spustí hotový program a projde start, svět, uložení a celou obrazovku
+```
+Obal je Electron (`shell/main.cjs`). Světy a nastavení ukládá do složky `data` vedle programu. Balení i zkoušku dělá po pushi
+i GitHub (`.github/workflows/program-pro-windows.yml`). Verzi hry v `shell/voxelizer/hra.json` zvedat s `package.json`.
+
 ## Architektura
 Viz `docs/ROZVAHA.md` (rozvaha, etapy) a `CLAUDE.md` (mapa kódu pro AI).
 

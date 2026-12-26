@@ -31,7 +31,15 @@ async function spust() {
     return { cela: win.isFullScreen(), velke: win.isMaximized(), data: app.getPath('userData') };
   });
   const konec = new Promise((hotovo) => beh.process().once('exit', hotovo));
-  return { beh, hra, chyby, okno, konec, start: Date.now() - start };
+  // z čeho se skládá start: spuštění programu do načítání stránky + stránka do nabídky
+  const stranka = await hra.evaluate(() => ({ od: performance.timeOrigin, nabidka: Math.round(performance.now()) }));
+  return { beh, hra, chyby, okno, konec, start: `program ${Math.round(stranka.od - start)} ms + hra ${stranka.nabidka} ms` };
+}
+/** Zavře okno křížkem; vrátí kód a dobu do konce programu. */
+async function zavri({ beh, konec }) {
+  const start = Date.now();
+  await beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  return { kod: await konec, za: Date.now() - start };
 }
 
 /** Vstoupí do světa a počká, až se celý postaví. */
@@ -65,7 +73,7 @@ fs.rmSync(path.join(slozka, 'data'), { recursive: true, force: true });
 
 // 1) první spuštění: nabídka, svět, kostka, zavření křížkem
 let p = await spust();
-over('nabídka hry', true, `za ${p.start} ms, ${await p.hra.evaluate(() => {
+over('nabídka hry', true, `${p.start}, ${await p.hra.evaluate(() => {
   const gl = window.__vox.app.renderer.getContext();
   return `verze ${window.__vox.VERSION}, ${gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}`;
 })}`);
@@ -84,16 +92,17 @@ await p.hra.evaluate(() => {
   window.__vox.step(1 / 30, 30);
 });
 const postaveno = await kostky(p.hra);
+over('postavená kostka', postaveno !== '[]', postaveno);
 await snimek(p.hra, 'svet');
-await p.beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-over('zavření křížkem', (await p.konec) === 0);
+let konec = await zavri(p);
+over('zavření křížkem', konec.kod === 0, `za ${konec.za} ms`);
 over('první běh bez chyb', p.chyby.length === 0, p.chyby.join(' | '));
 
 // 2) druhé spuštění: svět se vrátil, celá obrazovka, jediné okno, Uložit a ukončit
 p = await spust();
 await vstup(p.hra);
 const nacteno = await kostky(p.hra);
-over('kostka po novém spuštění', postaveno.length > 2 && nacteno === postaveno, nacteno);
+over('kostka po novém spuštění', nacteno === postaveno, nacteno);
 await snimek(p.hra, 'svet-znovu');
 await klavesa(p.beh, 'F11');
 await cekej(1500);
@@ -116,8 +125,8 @@ over('druhý běh bez chyb', p.chyby.length === 0, p.chyby.join(' | '));
 // 3) třetí spuštění: pamatuje si celou obrazovku
 p = await spust();
 await cekej(1000);
-over('zapamatovaná celá obrazovka', (await p.okno()).cela, `nabídka za ${p.start} ms`);
-await p.beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-await p.konec;
+over('zapamatovaná celá obrazovka', (await p.okno()).cela, p.start);
+konec = await zavri(p);
+over('zavření z celé obrazovky', konec.kod === 0, `za ${konec.za} ms`);
 console.log(chyb ? `SELHALO ${chyb}` : 'VŠE V POŘÁDKU');
 process.exit(chyb ? 1 : 0);
