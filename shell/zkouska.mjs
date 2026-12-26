@@ -3,7 +3,7 @@
 // než se svět načte, celou obrazovku (F11 a tlačítko ve hře), jediné okno a data vedle programu.
 // Svět krokuje přes __vox, takže stačí i stroj bez grafické karty.
 import { _electron } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -36,7 +36,7 @@ async function spust() {
   while (!hra || (await zakryte())) {
     if (!napis && beh.windows().some((stranka) => stranka.url().startsWith('data:'))) {
       await cekej(3000);
-      const vidi = await obrazovka(beh);
+      const vidi = windows ? obrazovka() : 'obrazovka se fotí jen ve Windows';
       napis = (await zakryte()) ? vidi : 'zmizel do 3 s';
     }
     await cekej(50);
@@ -59,19 +59,25 @@ async function spust() {
   });
   return { beh, hra, chyby, okno, konec, napis, start: `program ${od - start} ms, obsah okna ${obsah} ms, nabídka ${nabidka} ms` };
 }
-/** Co je právě na obrazovce: podíl nejčastější barvy a počet světlých bodů (písmo). */
-const obrazovka = (beh) => beh.evaluate(async ({ desktopCapturer, screen }) => {
-  const [zdroj] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size });
-  const body = new Uint32Array(new Uint8Array(zdroj.thumbnail.toBitmap()).buffer);
+/** Vyfotí obrazovku Windows; vrátí podíl nejčastější barvy a počet světlých bodů (písmo). */
+function obrazovka() {
+  const soubor = path.join(snimky, 'start.bmp');
+  execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $plocha = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $obraz = New-Object Drawing.Bitmap $plocha.Width, $plocha.Height
+    [Drawing.Graphics]::FromImage($obraz).CopyFromScreen(0, 0, 0, 0, $obraz.Size)
+    $obraz.Save('${soubor}', [Drawing.Imaging.ImageFormat]::Bmp)`]);
+  const bmp = fs.readFileSync(soubor);
   const pocty = new Map();
   let svetle = 0;
-  for (const bod of body) {
-    pocty.set(bod, (pocty.get(bod) ?? 0) + 1);
-    if ((bod & 0x808080) === 0x808080) svetle++;
+  for (let i = bmp.readUInt32LE(10); i + 4 <= bmp.length; i += 4) { // 32 bitů na bod
+    const barva = bmp.readUInt32LE(i) & 0xffffff;
+    pocty.set(barva, (pocty.get(barva) ?? 0) + 1);
+    if ((barva & 0x808080) === 0x808080) svetle++;
   }
-  const [barva, pocet] = [...pocty].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return `${Math.round((100 * pocet) / body.length)} % obrazovky má barvu ${(barva & 0xffffff).toString(16)}, světlých bodů ${svetle}`;
-});
+  const [barva, pocet] = [...pocty].reduce((x, y) => (y[1] > x[1] ? y : x));
+  return `${Math.round((400 * pocet) / bmp.length)} % obrazovky má barvu ${barva.toString(16)}, světlých bodů ${svetle}`;
+}
 /** Zavře okno křížkem; vrátí kód a dobu do konce programu. */
 async function zavri({ beh, konec }) {
   const start = Date.now();
