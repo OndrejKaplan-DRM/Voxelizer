@@ -29,7 +29,7 @@ async function spust() {
     if (!message.includes("reading 'isReady'")) chyby.push(message);
   });
   beh.context().on('console', (zprava) => zprava.type() === 'error' && chyby.push(zprava.text()));
-  // úplně poprvé je v okně napřed nápis „Spouštím hru…“ (druhá stránka přes celé okno)
+  // úplně poprvé je v okně nápis „Spouštím hru…“ (druhá stránka přes celé okno), dokud hra není připravená
   const zakryte = () => beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.contentView.children.length > 0);
   let napis = '';
   let hra;
@@ -37,11 +37,12 @@ async function spust() {
     if (!napis && beh.windows().some((stranka) => stranka.url().startsWith('data:'))) {
       await cekej(3000);
       const vidi = windows ? obrazovka() : 'obrazovka se fotí jen ve Windows';
-      napis = (await zakryte()) ? vidi : 'zmizel do 3 s';
+      napis = (await zakryte()) ? vidi : 'zmizel dřív, než se obrazovka vyfotila';
     }
     await cekej(50);
     hra = beh.windows().find((stranka) => stranka.url().startsWith('app://'));
   }
+  if (napis) napis += `, pryč po ${Date.now() - start} ms`;
   // hra bez vláken by stavěla svět pomalu; obal ji v tom případě načte ještě jednou
   await hra.waitForFunction(() => {
     const { app } = window.__vox ?? {};
@@ -150,6 +151,17 @@ for (let kolo = 1; kolo <= 5; kolo++) {
       return `verze ${window.__vox.VERSION}, ${gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}`;
     }));
     over('nápis při prvním spuštění', p.napis !== '', p.napis);
+    const nejdelsi = await p.hra.evaluate(async () => {
+      const snimek = () => new Promise(requestAnimationFrame);
+      let [posledni, nejdelsi] = [await snimek(), 0];
+      for (const konec = posledni + 3000; posledni < konec;) {
+        const ted = await snimek();
+        nejdelsi = Math.max(nejdelsi, ted - posledni);
+        posledni = ted;
+      }
+      return Math.round(nejdelsi);
+    });
+    over('hned potom hra reaguje', nejdelsi < 2000, `nejdelší snímek za 3 s: ${nejdelsi} ms`);
     over('data vedle programu', (await p.okno()).data === path.join(slozka, 'data'), (await p.okno()).data);
     over('okno přes celou plochu', (await p.okno()).velke);
     await p.hra.screenshot({ path: path.join(snimky, 'nabidka.png') });

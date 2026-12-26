@@ -1,10 +1,13 @@
-// Pustí se ve stránce po startu; true = načíst hru ještě jednou.
-// Hra čeká na svoje vlákna 4 s. Při úplně prvním spuštění ale stránka stojí mnohem déle, protože si grafika překládá shadery. Hra pak
-// usoudí, že vlákna nejdou, a stavěla by svět pomalu až do dalšího spuštění. Napodruhé jsou shadery uložené a start je rychlý.
+// Pustí se ve stránce při prvním spuštění a skončí, až je hra připravená; true = načíst ji ještě jednou.
+// Hra si pod nabídkou chystá první misi a překládá při tom shadery. Ve Windows to poprvé trvá i desítky sekund a stránka při tom stojí.
+// Na svoje vlákna ale čeká jen 4 s. Když to nestihnou, stavěla by svět pomalu až do dalšího spuštění, a proto se načte znovu:
+// co se do té doby přeložilo, je uložené, a vlákna odpoví včas.
 new Promise((hotovo) => {
-  const { pool } = window.__vox.app;
+  const { app } = window.__vox;
   const dotaz = setInterval(() => {
-    if (pool.probing) return;
+    const { pool, renderer, world } = app;
+    const prelozeno = !pool.probing && world?.compiled && renderer.info.programs.every((program) => program.isReady());
+    if (!pool.fallback && !prelozeno) return;
     clearInterval(dotaz);
     hotovo(pool.fallback);
   }, 50);

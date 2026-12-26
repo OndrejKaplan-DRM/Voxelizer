@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const HRA = JSON.parse(fs.readFileSync(path.join(__dirname, 'hra.json'), 'utf8'));
 const OBSAH = path.join(__dirname, 'hra');
-// skripty, které si hra může přibalit: co udělat ve stránce po startu a před zavřením okna
+// skripty, které si hra může přibalit: kdy je po prvním spuštění připravená a co udělat před zavřením okna
 const PO_STARTU = path.join(__dirname, 'po-startu.js');
 const PRED_KONCEM = path.join(__dirname, 'pred-koncem.js');
 const ADRESA = `app://${HRA.id}/index.html`;
@@ -140,17 +140,20 @@ async function zakryjOkno(win) {
   };
 }
 
-/** Načte hru. Úplně poprvé stránka stojí, než si grafika přeloží shadery, a to i desítky sekund; nápis proto musí být vidět už předtím. */
+/** Načte hru. U nové verze ji zakryje nápisem, dokud není připravená: grafika si poprvé překládá shadery a stránka při tom i desítky sekund stojí. */
 async function nactiHru(win) {
-  const odkryj = nactiOkno().verze === app.getVersion() ? () => {} : await zakryjOkno(win);
+  const nacti = () => win.loadURL(ADRESA);
+  if (nactiOkno().verze === app.getVersion()) return nacti();
+  const priprav = async () => {
+    await nacti();
+    const znovaNacist = fs.existsSync(PO_STARTU) && (await win.webContents.executeJavaScript(fs.readFileSync(PO_STARTU, 'utf8')));
+    if (!znovaNacist) await nakresli(win.webContents);
+    return znovaNacist;
+  };
+  const odkryj = await zakryjOkno(win);
   try {
-    await win.loadURL(ADRESA);
-    await nakresli(win.webContents);
-    if (fs.existsSync(PO_STARTU) && (await win.webContents.executeJavaScript(fs.readFileSync(PO_STARTU, 'utf8')))) {
-      await win.loadURL(ADRESA);
-      await nakresli(win.webContents);
-    }
-    ulozOkno({ verze: app.getVersion() });
+    const pripravena = priprav().then((znovaNacist) => (znovaNacist ? priprav() : false)).then(() => true);
+    if (await Promise.race([pripravena, cekej(180000)])) ulozOkno({ verze: app.getVersion() });
   } finally {
     if (!win.isDestroyed()) {
       odkryj(); // i po chybě: hra ji hlásí ve stránce
