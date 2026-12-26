@@ -6,6 +6,7 @@ SPUŠTĚNÍ
 2. Otevři složku Voxelizer a spusť Voxelizer.exe.
 3. Když Windows při prvním spuštění ukáže modré okno „Systém Windows ochránil váš počítač“,
    klikni na „Další informace“ a potom na „Přesto spustit“. Program není digitálně podepsaný.
+4. Úplně první spuštění trvá déle, třeba i minutu, protože se připravuje grafika. Další jsou rychlá.
 
 OVLÁDÁNÍ
 F11    celá obrazovka a zpět (hra si ji zapamatuje)
