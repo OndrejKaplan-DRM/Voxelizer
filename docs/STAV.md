@@ -7,7 +7,7 @@ Ondra 26. 12.: „Potřeboval bych ke stažení nejpokročilejší verze. Oba po
 - Světy, modely a nastavení leží ve složce `data` vedle programu. Zavření okna křížkem napřed uloží svět (`voxelizer/pred-koncem.js`;
   čeká, až hra dočte uložený svět, jinak by ho přepsala prázdným).
 - První spuštění nové verze zakryje nápis „Spouštím hru…“, dokud hra není připravená: ve Windows se poprvé překládají shadery a hra při tom
-  skoro neodpovídá (server bez grafické karty 33 až 84 s, podruhé pod 1 s; na T460 neměřeno). `voxelizer/po-startu.js` říká, kdy je hotovo, a když hra
+  skoro neodpovídá (server bez grafické karty 17 až 84 s, podruhé pod 1 s; na T460 neměřeno). `voxelizer/po-startu.js` říká, kdy je hotovo, a když hra
   mezitím přišla o vlákna, nechá ji načíst ještě jednou.
 - Zkouška našla čtyři vady samotné hry (ukládání předběhne načítání, záznamy kostek mizí daleko od stavby, 4 s na odpověď vláken, pomalý první start): `TODO.md` B0.
 - Celou obrazovku drží okno, ne stránka: F11 i tlačítko ve hře přepínají totéž, Esc ji nezruší a program si ji pamatuje.

@@ -4,6 +4,7 @@
 - **Voxelizer.exe v zipu**: bez instalace, bez prohlížeče a bez internetu. Světy a nastavení ukládá do složky `data` vedle programu.
 - Zavření okna křížkem nebo Alt+F4 napřed uloží rozehraný svět (v prohlížeči se ukládalo jednou za 20 s a tlačítkem „Uložit a ukončit“).
 - Celá obrazovka (F11 nebo tlačítko v nabídce) zůstane i po Esc a program si ji pamatuje.
+- Úplně první spuštění trvá déle (překlad grafiky), okno při něm ukazuje „Spouštím hru…“ a hru odkryje, až když reaguje.
 
 ## 0.10.0 – 2026-12-18 · Hon na Nafoukance
 - **Nová hra Hon na Nafoukance** (menu 🎯): bomberman ve 3D na volné louce s taktickou kamerou ze 3. osoby a postavičkou pyrotechnika.

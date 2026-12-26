@@ -17,7 +17,7 @@ Pořadí: v každé části nahoře nejdřív. Zdroje: audit std 2026-12-24, den
 - [ ] Zdržený start nechá hru bez vláken: fond (`src/core/pool.js`) dává workerům 4 s na odpověď, ale počítá i dobu, kdy stojí hlavní
   vlákno (vyvoláno umělým zastavením na 6 s, na serveru s Windows se to zatím nestalo). Pak staví svět na hlavním vlákně až do dalšího načtení. Oprava: měřit až od prvního snímku.
   V programu pro Windows to řeší `shell/voxelizer/po-startu.js` (načte hru ještě jednou), v prohlížeči nic.
-- [ ] Úplně první start ve Windows trvá na serveru s procesorovou grafikou 33 až 84 s, další pod 1 s; na T460 změřit. Žádné volání WebGL stránku
+- [ ] Úplně první start ve Windows trvá na serveru s procesorovou grafikou 17 až 84 s, další pod 1 s; na T460 změřit. Žádné volání WebGL stránku
   dlouho nedrží (nejdelší 0,17 s), překlad shaderů běží na pozadí a vezme procesor celému počítači. Podezřelá, neověřeno: smyčka 28 vzorků
   hloubky ostrosti (`src/render/post.js`, `FS_DOF2`) – překladač HLSL ji nejspíš rozbalí; zkusit `textureLod` a změřit programy po jednom.
 - [ ] Vstup do světa asi 0,4 s po startu vypíše chybu Three.js „reading 'isReady'“ (zahozený předehřátý svět uprostřed překladu shaderů); neškodné.
