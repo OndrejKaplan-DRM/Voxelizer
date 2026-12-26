@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const HRA = JSON.parse(fs.readFileSync(path.join(__dirname, 'hra.json'), 'utf8'));
 const OBSAH = path.join(__dirname, 'hra');
+const PRED_KONCEM = path.join(__dirname, 'pred-koncem.js'); // jen u hry, která má co ukládat
 const ADRESA = `app://${HRA.id}/index.html`;
 const cekej = (ms) => new Promise((hotovo) => setTimeout(hotovo, ms));
 
@@ -121,7 +122,7 @@ function ulozPredKoncem(win) {
     if (uklada) return;
     uklada = true;
     win.hide();
-    const ulozeni = win.webContents.executeJavaScript(HRA.predKoncem, true).catch(() => {});
+    const ulozeni = win.webContents.executeJavaScript(fs.readFileSync(PRED_KONCEM, 'utf8'), true).catch(() => {});
     Promise.race([ulozeni, cekej(20000)]).then(() => {
       session.defaultSession.flushStorageData();
       if (znovu) app.relaunch();
@@ -166,7 +167,7 @@ function otevriOkno() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (udalost, url) => { if (!url.startsWith(`app://${HRA.id}/`)) udalost.preventDefault(); });
-  if (HRA.predKoncem) ulozPredKoncem(win);
+  if (fs.existsSync(PRED_KONCEM)) ulozPredKoncem(win);
   hlidejPad(win);
   win.loadURL(ADRESA);
   if (volba('ladeni')) win.webContents.openDevTools({ mode: 'detach' });

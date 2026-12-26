@@ -20,9 +20,12 @@ const aplikace = path.join(pracovni, 'app');
 const obsah = path.resolve(slozkaHry, hra.obsah);
 fs.mkdirSync(aplikace);
 fs.copyFileSync(path.join(import.meta.dirname, 'main.cjs'), path.join(aplikace, 'main.cjs'));
-fs.copyFileSync(path.join(slozkaHry, 'ikona.png'), path.join(aplikace, 'ikona.png'));
-const { id, jmeno, pozadi, predKoncem } = hra;
-fs.writeFileSync(path.join(aplikace, 'hra.json'), JSON.stringify({ id, jmeno, pozadi, predKoncem }, null, 2));
+for (const soubor of ['ikona.png', 'pred-koncem.js']) {
+  const zdroj = path.join(slozkaHry, soubor);
+  if (fs.existsSync(zdroj)) fs.copyFileSync(zdroj, path.join(aplikace, soubor));
+}
+const { id, jmeno, pozadi } = hra;
+fs.writeFileSync(path.join(aplikace, 'hra.json'), JSON.stringify({ id, jmeno, pozadi }, null, 2));
 fs.writeFileSync(path.join(aplikace, 'package.json'), JSON.stringify({ name: id, productName: jmeno, version: hra.verze, main: 'main.cjs' }, null, 2));
 for (const soubor of hra.soubory) fs.cpSync(path.join(obsah, soubor), path.join(aplikace, 'hra', soubor), { recursive: true });
 

@@ -9,6 +9,7 @@
 - Pořadí pevných materiálů v `src/core/palette.js` NEMĚNIT (uložené světy na nich závisí); nové přidávat na konec bloku.
 - `THREE.ColorManagement.enabled = false` – barvy jsou sRGB hex, gamu řeší vlastní shadery.
 - Zdroje zvuků: Aréna v2 (`assets/sfx`, banka 116 událostí). Další kandidáti: Sluneční soustava 200 (`dist/zvuky`, CC0), Planetka 8 (`src/engine/voices.js`, procedurální).
+- Program pro Windows: `shell/` (Electron; README „Program pro Windows“). Nová verze hry = zvednout i `shell/voxelizer/hra.json`; výsledek zkoušky ve Windows je v poznámkách běhu (`gh api repos/{repo}/check-runs/{job}/annotations`), přílohy běhu z kontejneru stáhnout nejdou.
 
 ## Pasti (ověřené)
 - Úprava voxelů: `LodWorld.region` → `flush()` přepočte obálku do všech úrovní i přes nenačtené (`cellF`, `chunkL`); kreslí se od L2/L3 a L0/L1 se nestreamují. Test stavby kontrolovat po přepočtu streamování (`stream.dirtySel = true`) a po uložení → novém spuštění (t15), ne hned po položení (do 0.9.0 kostky mizely).

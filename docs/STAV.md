@@ -1,3 +1,17 @@
+# Stav – 2026-12-26 (přenosný program pro Windows, hra beze změny 0.10.0)
+
+Ondra 26. 12.: „Potřeboval bych ke stažení nejpokročilejší verze. Oba portable zip se spustitelný souborem buď exe nebo něco dalšího“ (Voxelizer a Střelmistr).
+
+- Nová složka `shell/`: obal v Electronu (`main.cjs`), popis hry `voxelizer/hra.json`, balení `zabal.mjs`, zkouška hotového programu `zkouska.mjs`.
+  Hra jde do balíku přímo z `dist/`, kód hry se neměnil. Návod v README, oddíl „Program pro Windows“.
+- Světy, modely a nastavení leží ve složce `data` vedle programu. Zavření okna křížkem napřed uloží svět (`predKoncem` v `hra.json`,
+  jen když je svět načtený, jinak by se uložený svět přepsal prázdným).
+- Celou obrazovku drží okno, ne stránka: F11 i tlačítko ve hře přepínají totéž, Esc ji nezruší a program si ji pamatuje.
+- `.github/workflows/program-pro-windows.yml` po každé změně `dist/` nebo `shell/` program ve Windows zabalí, rozbalí a vyzkouší. Nic nevydává.
+- Obal je obecný: jiná hra potřebuje jen vlastní složku s `hra.json`, ikonami a `CTI_ME.txt` (tak je zabalený Střelmistr, jehož zdroje v repu nejsou).
+
+---
+
 # Stav – 2026-12-24 odpoledne (nezávislá kontrola 0.10.0 před novou sešnou)
 
 - Build z čistého `npm ci` je bajtově shodný s vydaným 0.10.0. Audit S2 splněna (0,81), bez regresí. Kód beze změny.

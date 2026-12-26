@@ -1,5 +1,10 @@
 # Změny
 
+## Program pro Windows – 2026-12-26 (hra zůstává 0.10.0)
+- **Voxelizer.exe v zipu**: bez instalace, bez prohlížeče a bez internetu. Světy a nastavení ukládá do složky `data` vedle programu.
+- Zavření okna křížkem nebo Alt+F4 napřed uloží rozehraný svět (v prohlížeči se ukládalo jednou za 20 s a tlačítkem „Uložit a ukončit“).
+- Celá obrazovka (F11 nebo tlačítko v nabídce) zůstane i po Esc a program si ji pamatuje.
+
 ## 0.10.0 – 2026-12-18 · Hon na Nafoukance
 - **Nová hra Hon na Nafoukance** (menu 🎯): bomberman ve 3D na volné louce s taktickou kamerou ze 3. osoby a postavičkou pyrotechnika.
 - **Překážky s odolností podle přetlaku**: dřevěná bedna 100 kPa, cihlová zídka 300 kPa, betonový blok 900 kPa, žulový pomník nezničitelný; poškození se sčítá a tmavne, za překážkou ¼ přetlaku (stínění), při kráteru pod nimi překážky sesednou.

@@ -6,6 +6,5 @@
   "popis": "Voxelizer – svět z voxelů, výbuchy a tři hry",
   "pozadi": "#111111",
   "obsah": "../../dist",
-  "soubory": ["index.html", "app.js"],
-  "predKoncem": "(async () => { const w = window.__vox && window.__vox.app.world; if (w && w.spawned && !w.game) await w.save(); })()"
+  "soubory": ["index.html", "app.js"]
 }
