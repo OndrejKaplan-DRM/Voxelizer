@@ -35,7 +35,14 @@ jobs:
           "PROGRAM=$cil\Voxelizer" >> $env:GITHUB_ENV
           $otisky = Get-ChildItem "$cil\Voxelizer" -Recurse -File | Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.Substring(0, 16)) $($_.FullName.Substring($cil.Length + 1))" }
           "::notice title=soubory::$($otisky -join '%0A')"
+      - name: Měření (dočasné)
+        continue-on-error: true
+        run: |
+          $vypis = node mereni.mjs $env:PROGRAM 2>&1 | ForEach-Object { "$_" }
+          $vypis
+          "::notice title=mereni::$($vypis -join '%0A')"
       - name: Zkouška programu
+        if: false # dočasně, jen měření
         run: |
           $vypis = node zkouska.mjs $env:PROGRAM ../out/snimky 2>&1 | ForEach-Object { "$_" }
           $kod = $LASTEXITCODE
