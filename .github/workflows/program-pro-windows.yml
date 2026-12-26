@@ -1,0 +1,53 @@
+# Přenosný Voxelizer.exe: zabalí hotový dist/ do zipu (shell/zabal.mjs), rozbalí ho jako hráč do složky s češtinou a mezerami
+# a hotový program vyzkouší (shell/zkouska.mjs). Výpis je v poznámkách běhu, zip a snímky v přílohách běhu. Nic nevydává.
+name: program-pro-windows
+on:
+  push:
+    paths: ['shell/**', 'dist/**', '.github/workflows/program-pro-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: program-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  program:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: shell
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false # do programu patří přesně soubory z repa
+        working-directory: .
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Zabalení
+        run: npm run zabal
+      - name: Rozbalení jako ve Windows
+        run: |
+          $cil = Join-Path $env:USERPROFILE 'Desktop\Hry s háčky a mezerami'
+          Expand-Archive (Get-Item ../out/win/*_win64.zip) $cil
+          "PROGRAM=$cil\Voxelizer" >> $env:GITHUB_ENV
+          $otisky = Get-ChildItem "$cil\Voxelizer" -Recurse -File | Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.Substring(0, 16)) $($_.FullName.Substring($cil.Length + 1))" }
+          "::notice title=soubory::$($otisky -join '%0A')"
+      - name: Zkouška programu
+        run: |
+          $vypis = node zkouska.mjs $env:PROGRAM ../out/snimky 2>&1 | ForEach-Object { "$_" }
+          $kod = $LASTEXITCODE
+          $vypis
+          "::notice title=zkouska::$($vypis -join '%0A')"
+          exit $kod
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voxelizer-windows
+          path: |
+            out/win/*_win64.zip
+            out/snimky
+          retention-days: 7
+          compression-level: 0

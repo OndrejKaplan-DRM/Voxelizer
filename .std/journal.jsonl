@@ -61,3 +61,4 @@
 {"t":"2026-12-24T12:07:40","p":"voxelizer","s":"2026-12-24-nez-visl-kontrola-0-10-0","k":"win","x":"build z čistého npm ci je bajtově shodný s vydaným 0.10.0","why":"app.js sha256 cb5b8413…df7b, index.html 2ce03756…84b7","min":0}
 {"t":"2026-12-24T12:07:40","p":"voxelizer","s":"2026-12-24-nez-visl-kontrola-0-10-0","k":"sess","x":"konec: build shodný s vydáním, 21 z 22 testů, t10 na hraně meze","min":0,"why":"trvání 0 min"}
 {"t":"2026-12-24T20:52:10","p":"voxelizer","s":"2026-12-24-nez-visl-kontrola-0-10-0","k":"dec","x":"0.10.0 sloučena do main, Pages zatím nechat na 0.7.0","why":"Ondrova volba na kartě 2026-12-24; nová vlákna startují z main","min":240}
+{"t":"2026-12-26T12:16:36","p":"voxelizer","s":"2026-12-26-prenosny-voxelizer-exe-p","k":"sess","x":"start: přenosný Voxelizer.exe pro Windows (obal v shell/, balení, zkouška ve Windows)","min":0}

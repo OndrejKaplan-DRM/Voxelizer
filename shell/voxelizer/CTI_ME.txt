@@ -1,0 +1,19 @@
+VOXELIZER {verze}
+Hra pro Windows 10 a 11 (64 bitů). Neinstaluje se a nepotřebuje internet.
+
+SPUŠTĚNÍ
+1. Rozbal celý zip do nějaké složky. Přímo ze zipu se hra nespustí.
+2. Otevři složku Voxelizer a spusť Voxelizer.exe.
+3. Když Windows při prvním spuštění ukáže modré okno „Systém Windows ochránil váš počítač“,
+   klikni na „Další informace“ a potom na „Přesto spustit“. Program není digitálně podepsaný.
+
+OVLÁDÁNÍ
+F11    celá obrazovka a zpět (hra si ji zapamatuje)
+Esc    o krok zpět, ve hře otevře nabídku
+F1     všechny klávesy
+Konec: v nabídce „Uložit a ukončit“, křížek okna nebo Alt+F4. Svět se vždy napřed uloží.
+
+ULOŽENÉ SVĚTY
+Světy, modely a nastavení jsou ve složce data vedle programu. Celou složku Voxelizer můžeš přenést
+na jiný počítač nebo na flashku. Do novější verze přejdeš tak, že do její složky zkopíruješ složku data.
+Světy rozehrané dřív v prohlížeči se sem samy nepřenesou, prohlížeč je má uložené zvlášť.

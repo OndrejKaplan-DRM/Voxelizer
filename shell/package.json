@@ -1,0 +1,15 @@
+{
+  "name": "obal-her",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Přenosný obal her pro Windows (Electron): Voxelizer.exe v zipu bez instalace",
+  "type": "module",
+  "scripts": {
+    "zabal": "node zabal.mjs voxelizer ../out/win"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2",
+    "playwright-core": "1.63.0"
+  }
+}
