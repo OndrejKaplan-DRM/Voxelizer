@@ -28,7 +28,8 @@ cd shell && npm ci --ignore-scripts
 npm run zabal                        # → out/win/Voxelizer_<verze>_win64.zip (uvnitř Voxelizer.exe, bez instalace)
 node zkouska.mjs ../out/win/Voxelizer ../out/snimky   # jen ve Windows: spustí hotový program a projde start, svět, uložení a celou obrazovku
 ```
-Obal je Electron (`shell/main.cjs`). Světy a nastavení ukládá do složky `data` vedle programu. Balení i zkoušku dělá po pushi
+Obal je Electron (`shell/main.cjs`). Světy a nastavení ukládá do složky `data` vedle programu. První spuštění nové verze zakryje
+nápisem „Spouštím hru…“, protože grafika si překládá shadery (na serveru bez grafické karty 45 s, podruhé pod 1 s). Balení i zkoušku dělá po pushi
 i GitHub (`.github/workflows/program-pro-windows.yml`). Verzi hry v `shell/voxelizer/hra.json` zvedat s `package.json`.
 
 ## Architektura

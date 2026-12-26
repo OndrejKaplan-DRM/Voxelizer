@@ -22,14 +22,31 @@ function over(co, plati, detail = '') {
 async function spust() {
   const start = Date.now();
   const beh = await _electron.launch({ executablePath: program, args: prepinace, timeout: 60000 });
-  const hra = await beh.firstWindow();
   const chyby = [];
-  hra.on('pageerror', (e) => {
+  beh.context().on('weberror', (chyba) => {
     // Three.js se ptá na překlad shaderů světa, který hra mezitím zahodila; neškodné, dělá to i v prohlížeči
-    if (!e.message.includes("reading 'isReady'")) chyby.push(e.message);
+    const { message } = chyba.error();
+    if (!message.includes("reading 'isReady'")) chyby.push(message);
   });
-  hra.on('console', (zprava) => zprava.type() === 'error' && chyby.push(zprava.text()));
-  await hra.waitForFunction(() => window.__vox && document.querySelector('#menu.show'), null, { timeout: 60000 });
+  beh.context().on('console', (zprava) => zprava.type() === 'error' && chyby.push(zprava.text()));
+  // úplně poprvé je v okně napřed nápis „Spouštím hru…“ (druhá stránka přes celé okno)
+  const zakryte = () => beh.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.contentView.children.length > 0);
+  let napis = '';
+  let hra;
+  while (!hra || (await zakryte())) {
+    if (!napis && beh.windows().some((stranka) => stranka.url().startsWith('data:'))) {
+      await cekej(3000);
+      const vidi = await obrazovka(beh);
+      napis = (await zakryte()) ? vidi : 'zmizel do 3 s';
+    }
+    await cekej(50);
+    hra = beh.windows().find((stranka) => stranka.url().startsWith('app://'));
+  }
+  // hra bez vláken by stavěla svět pomalu; obal ji v tom případě načte ještě jednou
+  await hra.waitForFunction(() => {
+    const { app } = window.__vox ?? {};
+    return app && document.querySelector('#menu.show') && !app.pool.probing && !app.pool.fallback;
+  }, null, { timeout: 60000 });
   const okno = () => beh.evaluate(({ app, BrowserWindow }) => {
     const [win] = BrowserWindow.getAllWindows();
     return { cela: win.isFullScreen(), velke: win.isMaximized(), data: app.getPath('userData') };
@@ -40,8 +57,21 @@ async function spust() {
     const [kresleni] = performance.getEntriesByName('first-contentful-paint');
     return [performance.timeOrigin, kresleni ? kresleni.startTime : NaN, performance.now()].map(Math.round);
   });
-  return { beh, hra, chyby, okno, konec, start: `program ${od - start} ms, obsah okna ${obsah} ms, nabídka ${nabidka} ms` };
+  return { beh, hra, chyby, okno, konec, napis, start: `program ${od - start} ms, obsah okna ${obsah} ms, nabídka ${nabidka} ms` };
 }
+/** Co je právě na obrazovce: podíl nejčastější barvy a počet světlých bodů (písmo). */
+const obrazovka = (beh) => beh.evaluate(async ({ desktopCapturer, screen }) => {
+  const [zdroj] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size });
+  const body = new Uint32Array(new Uint8Array(zdroj.thumbnail.toBitmap()).buffer);
+  const pocty = new Map();
+  let svetle = 0;
+  for (const bod of body) {
+    pocty.set(bod, (pocty.get(bod) ?? 0) + 1);
+    if ((bod & 0x808080) === 0x808080) svetle++;
+  }
+  const [barva, pocet] = [...pocty].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return `${Math.round((100 * pocet) / body.length)} % obrazovky má barvu ${(barva & 0xffffff).toString(16)}, světlých bodů ${svetle}`;
+});
 /** Zavře okno křížkem; vrátí kód a dobu do konce programu. */
 async function zavri({ beh, konec }) {
   const start = Date.now();
@@ -113,6 +143,7 @@ for (let kolo = 1; kolo <= 5; kolo++) {
       const gl = window.__vox.app.renderer.getContext();
       return `verze ${window.__vox.VERSION}, ${gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}`;
     }));
+    over('nápis při prvním spuštění', p.napis !== '', p.napis);
     over('data vedle programu', (await p.okno()).data === path.join(slozka, 'data'), (await p.okno()).data);
     over('okno přes celou plochu', (await p.okno()).velke);
     await p.hra.screenshot({ path: path.join(snimky, 'nabidka.png') });

@@ -8,6 +8,17 @@ Pořadí: v každé části nahoře nejdřív. Zdroje: audit std 2026-12-24, den
 - [ ] GitHub Pages: obnovit na 0.10.0, nebo nechat (`gh-pages` je na 0.7.0).
 - [ ] Směr další verze – přináší Ondra; zamítnuté směry v `docs/STAV.md` nenabízet.
 
+## B0. Chyby hry, které našla zkouška programu pro Windows (2026-12-26)
+- [ ] Ukládání může předběhnout načítání: `WorldMode` pustí `load()` na pozadí a `spawned` na ni nečeká. Automatické uložení nebo
+  „Uložit a ukončit“ před koncem čtení přepíše uložený svět prázdným (zpomalené čtení o 1,5 s: 13 upravených chunků → 0). Oprava: `save()` počká
+  na slib z `load()`. V programu pro Windows to při zavření křížkem hlídá `shell/voxelizer/pred-koncem.js`, v prohlížeči nic.
+- [ ] Uložení daleko od stavby zahodí záznamy kostek: `Builder.save()` je filtruje přes `alive()`, a to v nenačtené krajině vrací false
+  (400 m od stavby 10 → 0). Voxely zůstanou, ale nové kostky se už ke staré stavbě nezarovnají. Oprava: vyřadit jen kostky, jejichž chunk je načtený.
+- [ ] Po dlouhém překladu shaderů hra zůstane bez vláken: fond (`src/core/pool.js`) dává workerům 4 s na odpověď, ale počítá i dobu, kdy
+  stojí hlavní vlákno (první spuštění). Pak staví svět na hlavním vlákně až do dalšího načtení. Oprava: měřit až od prvního snímku.
+  V programu pro Windows to řeší `shell/voxelizer/po-startu.js` (načte hru ještě jednou), v prohlížeči nic.
+- [ ] Vstup do světa asi 0,4 s po startu vypíše chybu Three.js „reading 'isReady'“ (zahozený předehřátý svět uprostřed překladu shaderů); neškodné.
+
 ## B. Úklid 0.10.1 (beze změny chování; po každém kroku testy a `std check --ratchet`)
 1. Rychlé opravy:
    - bublina hesla podle `dt` místo `b.t += 1 / 60` (`src/game/hunt_leaders.js:212`);

@@ -2,13 +2,15 @@
 // Co je to za hru, říká hra.json. Uložené světy a nastavení leží ve složce data vedle programu (jde s ním na flashku);
 // když se tam zapisovat nedá, tak v %APPDATA%. F11 = celá obrazovka (pamatuje si ji), konec křížkem nebo Alt+F4.
 // Přepínače: --okno = malé okno místo maximalizovaného, --data=<složka> = jiné místo pro data, --ladeni = nástroje Chromia.
-const { app, BrowserWindow, dialog, Menu, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, Menu, protocol, session, shell, WebContentsView } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const HRA = JSON.parse(fs.readFileSync(path.join(__dirname, 'hra.json'), 'utf8'));
 const OBSAH = path.join(__dirname, 'hra');
-const PRED_KONCEM = path.join(__dirname, 'pred-koncem.js'); // jen u hry, která má co ukládat
+// skripty, které si hra může přibalit: co udělat ve stránce po startu a před zavřením okna
+const PO_STARTU = path.join(__dirname, 'po-startu.js');
+const PRED_KONCEM = path.join(__dirname, 'pred-koncem.js');
 const ADRESA = `app://${HRA.id}/index.html`;
 const cekej = (ms) => new Promise((hotovo) => setTimeout(hotovo, ms));
 
@@ -75,7 +77,7 @@ async function podej(dotaz) {
   return new Response(obsah.subarray(od, po + 1), { status: 206, headers: hlavicky });
 }
 
-// Zapamatovaná celá obrazovka (data/okno.json).
+// data/okno.json: cela = zapamatovaná celá obrazovka, verze = poslední verze hry, která se tu už jednou celá spustila
 const souborOkna = () => path.join(app.getPath('userData'), 'okno.json');
 function nactiOkno() {
   try {
@@ -84,11 +86,11 @@ function nactiOkno() {
     return {};
   }
 }
-function ulozOkno(stav) {
+function ulozOkno(zmena) {
   try {
-    fs.writeFileSync(souborOkna(), JSON.stringify(stav));
+    fs.writeFileSync(souborOkna(), JSON.stringify({ ...nactiOkno(), ...zmena }));
   } catch {
-    /* bez zápisu se jen nezapamatuje celá obrazovka */
+    /* bez zápisu se jen nezapamatuje celá obrazovka a nápis při startu se ukáže i příště */
   }
 }
 
@@ -109,6 +111,52 @@ function celaObrazovka(win) {
     win.webContents.executeJavaScript('document.exitFullscreen()', true).catch(() => {});
     prepni();
   });
+}
+
+const SPOUSTIM = `<meta charset="utf-8"><style>
+  body { margin: 0; height: 100vh; display: grid; place-content: center; gap: 8px; text-align: center; cursor: wait;
+    background: ${HRA.pozadi}; color: #eee; font: 22px "Segoe UI", system-ui, sans-serif; }
+  small { color: #aaa; font-size: 15px; }
+</style>Spouštím hru…<small>První spuštění trvá déle, připravuje se grafika. Příště to bude rychlé.</small>`;
+/** Počká, až stránka nakreslí snímek (první po načtení bývá ten dlouhý). */
+const nakresli = (obsah) => obsah.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+/** Zakryje okno nápisem „Spouštím hru…“; vrátí funkci, která ho sundá. */
+async function zakryjOkno(win) {
+  const napis = new WebContentsView();
+  const roztahni = () => {
+    const { width, height } = win.getContentBounds();
+    napis.setBounds({ x: 0, y: 0, width, height: height - 1 }); // úplně zakryté stránce by Chromium povolilo jen snímek za vteřinu
+  };
+  roztahni();
+  win.on('resize', roztahni);
+  win.contentView.addChildView(napis);
+  await napis.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SPOUSTIM)}`);
+  await nakresli(napis.webContents);
+  return () => {
+    win.off('resize', roztahni);
+    win.contentView.removeChildView(napis);
+    napis.webContents.close();
+  };
+}
+
+/** Načte hru. Úplně poprvé stránka stojí, než si grafika přeloží shadery, a to i desítky sekund; nápis proto musí být vidět už předtím. */
+async function nactiHru(win) {
+  const odkryj = nactiOkno().verze === app.getVersion() ? () => {} : await zakryjOkno(win);
+  try {
+    await win.loadURL(ADRESA);
+    await nakresli(win.webContents);
+    if (fs.existsSync(PO_STARTU) && (await win.webContents.executeJavaScript(fs.readFileSync(PO_STARTU, 'utf8')))) {
+      await win.loadURL(ADRESA);
+      await nakresli(win.webContents);
+    }
+    ulozOkno({ verze: app.getVersion() });
+  } finally {
+    if (!win.isDestroyed()) {
+      odkryj(); // i po chybě: hra ji hlásí ve stránce
+      win.webContents.focus();
+    }
+  }
 }
 
 // Zavřené okno, hra ještě ukládá; kdo program mezitím spustí znovu, dostane ho hned po uložení.
@@ -143,8 +191,8 @@ function hlidejPad(win) {
       buttons: ['Spustit znovu', 'Zavřít'],
       cancelId: 1,
     });
-    if (odpoved === 0) win.loadURL(ADRESA);
-    else win.destroy();
+    if (odpoved === 0) app.relaunch();
+    win.destroy();
   });
 }
 
@@ -157,7 +205,12 @@ function otevriOkno() {
     title: HRA.jmeno,
     backgroundColor: HRA.pozadi,
     icon: path.join(__dirname, 'ikona.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, disableHtmlFullscreenWindowResize: true },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+      disableHtmlFullscreenWindowResize: true, // celou obrazovku přepíná okno, viz celaObrazovka
+    },
   });
   if (!volba('okno')) win.maximize();
   win.show(); // hned, ať je vidět, že se program spouští; barva pozadí je stejná jako ve hře
@@ -169,7 +222,7 @@ function otevriOkno() {
   win.webContents.on('will-navigate', (udalost, url) => { if (!url.startsWith(`app://${HRA.id}/`)) udalost.preventDefault(); });
   if (fs.existsSync(PRED_KONCEM)) ulozPredKoncem(win);
   hlidejPad(win);
-  win.loadURL(ADRESA);
+  nactiHru(win).catch((chyba) => console.error('start hry:', chyba.message)); // třeba okno zavřené uprostřed startu
   if (volba('ladeni')) win.webContents.openDevTools({ mode: 'detach' });
   return win;
 }

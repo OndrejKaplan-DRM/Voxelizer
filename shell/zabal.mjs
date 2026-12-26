@@ -20,7 +20,7 @@ const aplikace = path.join(pracovni, 'app');
 const obsah = path.resolve(slozkaHry, hra.obsah);
 fs.mkdirSync(aplikace);
 fs.copyFileSync(path.join(import.meta.dirname, 'main.cjs'), path.join(aplikace, 'main.cjs'));
-for (const soubor of ['ikona.png', 'pred-koncem.js']) {
+for (const soubor of ['ikona.png', 'po-startu.js', 'pred-koncem.js']) {
   const zdroj = path.join(slozkaHry, soubor);
   if (fs.existsSync(zdroj)) fs.copyFileSync(zdroj, path.join(aplikace, soubor));
 }
